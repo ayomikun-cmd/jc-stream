@@ -1,0 +1,74 @@
+using System.ComponentModel.DataAnnotations;
+namespace CovenantMedia.Models;
+
+public sealed class RecordingVideoUrlAttribute : ValidationAttribute
+{
+ public RecordingVideoUrlAttribute() : base("Use a YouTube or Facebook link, or a direct HTTPS MP4/HLS video URL.") { }
+ public override bool IsValid(object? value)
+ {
+  if (value is null || string.IsNullOrWhiteSpace(value.ToString())) return true;
+  if (!Uri.TryCreate(value.ToString(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo)) return false;
+  var host = uri.Host.ToLowerInvariant();
+  var supportedVideoSite = host == "youtu.be" || host == "youtube.com" || host.EndsWith(".youtube.com") || host == "youtube-nocookie.com" || host.EndsWith(".youtube-nocookie.com") || host == "facebook.com" || host.EndsWith(".facebook.com") || host == "fb.watch" || host.EndsWith(".fb.watch");
+  var extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
+  return supportedVideoSite || extension is ".mp4" or ".m3u8" or ".webm";
+ }
+}
+
+public sealed class ThumbnailReferenceAttribute : ValidationAttribute
+{
+ public ThumbnailReferenceAttribute() : base("Use an existing /images/ file or a secure HTTPS image URL.") { }
+ public override bool IsValid(object? value)
+ {
+  if (value is null || string.IsNullOrWhiteSpace(value.ToString())) return true;
+  var text = value.ToString()!;
+  if (text.StartsWith("/images/", StringComparison.Ordinal))
+   return !text.Contains("..", StringComparison.Ordinal) && Uri.TryCreate("https://local.invalid" + text, UriKind.Absolute, out var local) && new[] { ".jpg", ".jpeg", ".png", ".webp" }.Contains(Path.GetExtension(local.AbsolutePath).ToLowerInvariant());
+  return Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo);
+ }
+}
+
+public class Service
+{
+ public int Id { get; set; }
+ [Required, StringLength(160)] public string Title { get; set; } = "";
+ [StringLength(4000)] public string? Description { get; set; }
+ [StringLength(200)] public string? Scripture { get; set; }
+ public DateTime StartsAtUtc { get; set; } = DateTime.UtcNow;
+ public int? SpeakerId { get; set; }
+ public Speaker? Speaker { get; set; }
+ public int? SeriesId { get; set; }
+ public Series? Series { get; set; }
+ public bool AudioOnly { get; set; }
+ [StringLength(12000)] public string? MessageDraft { get; set; }
+ [StringLength(100000)] public string? Transcript { get; set; }
+ public bool IsPublished { get; set; }
+ public bool IsLive { get; set; }
+ [HttpsUrl, StringLength(2048)] public string? LiveVideoUrl { get; set; }
+ [HttpsUrl, StringLength(2048)] public string? LiveAudioUrl { get; set; }
+ [RecordingVideoUrl, StringLength(2048)] public string? VideoRecordingUrl { get; set; }
+ [HttpsUrl, StringLength(2048)] public string? AudioRecordingUrl { get; set; }
+ [ThumbnailReference, StringLength(2048)] public string? ThumbnailUrl { get; set; }
+ [Timestamp] public byte[] RowVersion { get; set; } = [];
+}
+public class Speaker
+{
+ public int Id { get; set; }
+ [Required, StringLength(120)] public string Name { get; set; } = "";
+ [StringLength(2000)] public string? Biography { get; set; }
+ public ICollection<Service> Services { get; set; } = [];
+}
+public class Series
+{
+ public int Id { get; set; }
+ [Required, StringLength(160)] public string Title { get; set; } = "";
+ [StringLength(2000)] public string? Description { get; set; }
+ public ICollection<Service> Services { get; set; } = [];
+}
+public sealed class HttpsUrlAttribute : ValidationAttribute
+{
+ public HttpsUrlAttribute() : base("Enter a full HTTPS URL, or leave blank.") {}
+ public override bool IsValid(object? value) => value is null || string.IsNullOrWhiteSpace(value.ToString()) ||
+ (Uri.TryCreate(value.ToString(), UriKind.Absolute, out var uri) && uri.Scheme == "https" && string.IsNullOrEmpty(uri.UserInfo));
+}
+

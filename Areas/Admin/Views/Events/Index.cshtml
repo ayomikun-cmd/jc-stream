@@ -1,0 +1,7 @@
+@model List<EventAnnouncement>
+@{ ViewData["Title"] = "Manage events"; Layout = "_AdminLayout"; }
+<section class="section admin-requests"><div class="section-heading"><div><p class="eyebrow">CHURCH PROGRAMMES</p><h1>Events and announcements.</h1><p>Manage what visitors see on the Events page and homepage.</p></div><a class="button" asp-action="Create">Add event</a></div>
+ @if (Model.Count == 0) { <div class="empty-cell">No events have been added yet.</div> }
+ @foreach (var item in Model) { <article class="request-card event-admin-card">@if (!string.IsNullOrWhiteSpace(item.ImagePath)) { <img class="event-admin-thumb" src="@item.ImagePath" alt="@(item.ImageAltText ?? $"Event flyer for {item.Title}")" width="90" height="135" loading="lazy"/> }<div class="request-heading"><div><h2>@item.Title</h2><p>@item.StartsAtUtc.AddHours(1).ToString("ddd, dd MMM yyyy · h:mm tt") WAT · @item.Location</p><p>@(item.IsPublished ? "Published" : "Draft")</p><p>@item.Summary</p></div></div><div class="request-actions"><a class="button secondary" asp-action="Edit" asp-route-id="@item.Id">Edit</a><form asp-action="Delete" method="post" data-confirm="Delete this event?"><input type="hidden" name="id" value="@item.Id"/><button class="button danger" type="submit">Delete</button></form></div></article> }
+ <p><a class="button secondary" asp-area="Admin" asp-controller="Services" asp-action="Index">Back to media admin</a></p>
+</section>

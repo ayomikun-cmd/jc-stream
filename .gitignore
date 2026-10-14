@@ -1,0 +1,46 @@
+bin/
+obj/
+.vs/
+*.user
+*.log
+appsettings.Local.json
+
+# Build and editor output
+**/bin/
+**/obj/
+.vs/
+.vscode/
+.idea/
+node_modules/
+publish/
+dist/
+__pycache__/
+*.user
+*.suo
+*.log
+*.dll
+*.exe
+*.pdb
+# Credentials and machine-specific settings
+.env
+.env.*
+!.env.example
+appsettings.Production.json
+appsettings.*.local.json
+*.pfx
+*.p12
+*.pem
+*.key
+# Runtime data and archives
+**/App_Data/
+**/uploads/
+*.db
+*.sqlite
+*.sqlite3
+*.mdf
+*.ldf
+*.bak
+*.zip
+.DS_Store
+Thumbs.db
+

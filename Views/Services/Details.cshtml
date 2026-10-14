@@ -1,0 +1,16 @@
+@model Service
+@{ ViewData["Title"] = Model.Title; ViewData["Description"] = $"Watch or listen to {Model.Title}, a message from RCCG Jesus Covenant in Bodija, Ibadan."; var youtube = RecordingLinks.YouTubeEmbedUrl(Model.VideoRecordingUrl); }
+<section class="page-head"><a asp-action="Index">← Service archive</a><p class="eyebrow">@Model.StartsAtUtc.AddHours(1).ToString("dd MMMM yyyy") WAT · @(Model.Speaker?.Name ?? "RCCG Jesus Covenant")</p><h1>@Model.Title</h1>@if (!string.IsNullOrWhiteSpace(Model.Scripture)) { <p>@Model.Scripture</p> }</section>
+<section class="section playback"><div>
+ @if (!string.IsNullOrWhiteSpace(Model.VideoRecordingUrl))
+ {
+  @if (RecordingLinks.IsFacebook(Model.VideoRecordingUrl))
+  { <div class="facebook-live-player"><iframe src="@($"https://www.facebook.com/plugins/video.php?href={Uri.EscapeDataString(Model.VideoRecordingUrl!)}&show_text=false&width=1280")" title="@Model.Title — service recording" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><p class="subtle">If the recording does not play here, <a href="@Model.VideoRecordingUrl" target="_blank" rel="noopener">watch the service on Facebook</a>.</p> }
+  else if (youtube is not null)
+  { <div class="responsive-embed"><iframe src="@youtube" title="@Model.Title — message video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div> }
+  else
+  { <video controls playsinline preload="metadata" data-player src="@Model.VideoRecordingUrl" poster="@Model.ThumbnailUrl"></video><p class="player-status" role="status"></p> }
+ }
+ else { <div class="empty"><span class="empty-icon"><church-icon name="book-open"/></span><h2>Read or listen to this message.</h2><p>There is no video attached to this archive item.</p></div> }
+ @if (!string.IsNullOrWhiteSpace(Model.AudioRecordingUrl)) { <div class="audio-detail"><h2>Listen to the message</h2><audio controls preload="none" data-player src="@Model.AudioRecordingUrl"></audio><p class="player-status" role="status"></p></div> }
+ </div><aside><p class="eyebrow">@(Model.Series?.Title ?? "SERVICE MESSAGE")</p><h2>About this service</h2><p class="description">@Model.Description</p>@if (!string.IsNullOrWhiteSpace(Model.Speaker?.Biography)) { <h3>About the speaker</h3><p>@Model.Speaker.Biography</p> }</aside></section>

@@ -1,0 +1,13 @@
+JC Stream — Gallery and Facebook Live update
+
+1. Extract this database-update ZIP on the laptop. Do not upload it to the website.
+2. In PowerShell, open the extracted folder and run:
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Setup-HostedDatabase.ps1" -CheckOnly
+3. If the check succeeds, run:
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Setup-HostedDatabase.ps1"
+4. Enter the SQL database password privately. Wait for SUCCESS.
+5. In SmarterASP, stop the rccgjc-001 app pool. Upload and extract JC-Stream-Gallery-Facebook-Live-Update.zip into /site1. Do not overwrite appsettings.Production.json or web.config. Start the app pool again.
+6. Sign in to Admin > Gallery. Add one general description to the existing album. Merge “Last Sunday in September” into “Our church family” only when you are ready for the photos to become public.
+7. In Admin > Services, edit the live service. After OBS/Facebook is live, paste the public Facebook video link into Live video URL, check Published and Live now, then save. Test Watch Live from another device.
+
+YouTube public watch/live URLs are supported too. Never paste an OBS stream key, Facebook stream key, or ingest/server URL into the website.

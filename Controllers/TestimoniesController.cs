@@ -1,0 +1,30 @@
+using CovenantMedia.Data;
+using CovenantMedia.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+
+namespace CovenantMedia.Controllers;
+
+[Route("Testimonies")]
+public sealed class TestimoniesController(MediaDbContext db) : Controller
+{
+    [HttpGet("")]
+    public async Task<IActionResult> Index() => View(await db.Testimonies.AsNoTracking().Where(x => x.IsApproved && x.ConsentToPublish).OrderByDescending(x => x.CreatedUtc).Take(30).ToListAsync());
+
+    [HttpGet("Share")]
+    public IActionResult Share() => View(new TestimonySubmissionInput());
+
+    [HttpPost("Share"), EnableRateLimiting("public-forms")]
+    public async Task<IActionResult> Share(TestimonySubmissionInput input)
+    {
+        if (!string.IsNullOrWhiteSpace(input.Website)) return RedirectToAction(nameof(Thanks));
+        if (!ModelState.IsValid) return View(input);
+        db.Testimonies.Add(new Testimony { PublicDisplayName = string.IsNullOrWhiteSpace(input.PublicDisplayName) ? null : input.PublicDisplayName.Trim(), Story = input.Story.Trim(), ConsentToPublish = input.ConsentToPublish, IsApproved = false, CreatedUtc = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+        return RedirectToAction(nameof(Thanks));
+    }
+
+    [HttpGet("Thanks")]
+    public IActionResult Thanks() => View();
+}

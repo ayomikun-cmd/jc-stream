@@ -1,0 +1,15 @@
+@model MonthlyTheme
+@{ ViewData["Title"] = "Theme of the month"; Layout = "_AdminLayout"; }
+<section class="section connect-form-wrap">
+    <div class="section-heading"><div><p class="eyebrow">CHURCH MESSAGE</p><h1>Theme of the month.</h1><p>This appears in a banner below the public website navigation.</p></div><a class="button secondary" asp-area="Admin" asp-controller="Services" asp-action="Index">Back to media admin</a></div>
+    <form asp-action="Save" method="post" class="connect-form">
+        <div asp-validation-summary="ModelOnly" class="field-error"></div>
+        <label asp-for="Theme">Theme name</label>
+        <input asp-for="Theme" maxlength="120" required placeholder="Praising the God of All Flesh" />
+        <span asp-validation-for="Theme" class="field-error"></span>
+        <label asp-for="ScriptureReferences">Bible passages</label>
+        <textarea asp-for="ScriptureReferences" rows="3" maxlength="500" placeholder="Psalm 34:1–9"></textarea>
+        <span asp-validation-for="ScriptureReferences" class="field-error"></span>
+        <button class="button" type="submit">Save monthly theme</button>
+    </form>
+</section>

@@ -1,0 +1,11 @@
+@model List<CovenantMedia.Models.PastoralMessage>
+@{ ViewData["Title"] = "Short messages"; }
+<section class="section editor">
+ <a asp-area="Admin" asp-controller="Services" asp-action="Index">← Media dashboard</a>
+ <div class="section-heading"><div><p class="eyebrow">PASTORAL MESSAGES</p><h1>Short messages.</h1></div><a class="button" asp-action="Create">+ Add short message</a></div>
+ <p>Add scripture reflections and prayer messages shared by the pastor. Save drafts first, then publish when they are ready for the website.</p>
+ <div class="table-wrap"><table><thead><tr><th>Message</th><th>Date posted</th><th>Status</th><th>Action</th></tr></thead><tbody>
+ @if(Model.Count == 0){<tr><td colspan="4" class="empty-cell">No short messages yet. Add the first one above.</td></tr>}
+ @foreach(var item in Model){<tr><td><strong>@item.Title</strong><small>@item.ScriptureReference</small></td><td>@(item.PostedOn?.ToString("dd MMM yyyy") ?? "Date not set")</td><td>@(item.IsPublished ? "Published" : "Draft")</td><td><a asp-action="Edit" asp-route-id="@item.Id">Edit</a></td></tr>}
+ </tbody></table></div>
+</section>

@@ -1,0 +1,11 @@
+JC Stream photo and gallery update — 13 October 2026
+
+This update uses the approved sharpened church sign photo, with the wall cleaned to bright white. It puts that photo first in the home slideshow for 8 seconds and below the invitation flyer on About Us. It also removes three confirmed duplicate photos from the Our Church album: the duplicate building shot, the less clear duplicate car/entrance shot, and the repeated sign-with-service-board photo.
+
+Apply in SmarterASP File Manager:
+1. Back up the current CovenantMedia.dll and wwwroot folder in /site1.
+2. Upload this ZIP to /site1 and extract it there, allowing files to be overwritten. Preserve the included folder structure.
+3. Restart the site if needed, then open /Gallery once. The album cleanup runs on that request.
+4. Refresh the home and About pages. If a browser still shows the old photo, do a hard refresh or clear that site's cached data.
+
+Facebook playback: the service detail page already embeds the public Facebook recording in the site. Press the play button in the embedded player. The Facebook link below it is a fallback if Facebook blocks playback for a viewer or the video is no longer public.

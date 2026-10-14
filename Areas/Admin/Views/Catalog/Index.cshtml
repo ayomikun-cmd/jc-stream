@@ -1,0 +1,4 @@
+@model List<Speaker>
+@{ViewData["Title"]="Speakers & series";}
+<section class="section"><a asp-controller="Services" asp-action="Index">← Manage services</a><h1>Speakers &amp; series.</h1><div class="form-grid"><div><h2>Speakers</h2><ul>@foreach(var s in Model){<li>@s.Name</li>}</ul><form asp-action="Speaker" method="post"><label>Name<input name="Name" required maxlength="120"/></label><label>Biography<textarea name="Biography" maxlength="2000"></textarea></label><button class="button">Add speaker</button></form></div><div><h2>Series</h2><ul>@foreach(Series s in ViewBag.Series){<li>@s.Title</li>}</ul><form asp-action="Series" method="post"><label>Title<input name="Title" required maxlength="160"/></label><label>Description<textarea name="Description" maxlength="2000"></textarea></label><button class="button">Add series</button></form></div></div></section>
+

@@ -1,0 +1,24 @@
+@model PastorProfile?
+@{ ViewData["Title"] = "About Us"; }
+@{ViewData["Description"]="Learn about RCCG Jesus Covenant, The Hall of Miracles in Bodija, Ibadan. Meet our pastor and plan your visit.";}
+<section class="page-head"><p class="eyebrow">RCCG JESUS COVENANT</p><h1>The Hall of Miracles.</h1><p>A place of love. A place of faith. A place of hope.</p></section>
+<section class="section about-layout">
+ <div class="about-copy"><h2>Welcome to our church family.</h2>
+ <p>Commissioned on 6th April 2003, RCCG Jesus Covenant is a vibrant zonal parish under Oyo Province 12, Region 42 – Favoured Family of the Redeemed Christian Church of God.</p>
+ <p class="about-address"><strong>28 Osuntokun Avenue, Bodija, Ibadan</strong></p>
+ <figure class="about-church-photo"><img src="/images/church-building-2026.jpg" alt="The exterior of RCCG Jesus Covenant, The Hall of Miracles, in Bodija, Ibadan" width="640" height="480" loading="lazy"/><figcaption>Our church at 28 Osuntokun Avenue, Bodija.</figcaption></figure>
+ <p>We are a hospitable, friendly and spiritually vibrant church, committed to raising believers through the undiluted Word of God, prayer, worship and fellowship.</p>
+ <p>Come and experience God’s presence.<br/>Come and be fed with the true Word of God.<br/>Come expecting your miracle!</p>
+ <p>We warmly invite you to join us at any of our services. There is a place for you at The Hall of Miracles.</p>
+ <h3>Your Miracle Awaits You as You Fellowship With Us!</h3>
+ @if (Model is not null) { <section class="pastor-profile" aria-labelledby="pastor-heading"><img src="@(string.IsNullOrWhiteSpace(Model.PhotoUrl) ? "/images/pastor-morakinyo-oloyede.jpg" : Model.PhotoUrl)" alt="Portrait of @Model.Name, @Model.Role" width="864" height="1152" loading="lazy"/><div><p class="eyebrow">OUR PASTOR</p><h2 id="pastor-heading">@Model.Name</h2><p class="pastor-role">@Model.Role</p><p>@Model.Biography</p></div></section> }
+ <section class="expect-card"><p class="eyebrow">YOUR FIRST VISIT</p><h2>What to expect.</h2><p>Come as you are. Our services are in English. Children’s Church has classes for different age groups, and parking is available at the church.</p><p>Our welcome team will be glad to help you find your way.</p></section>
+ <div class="actions"><a class="button" href="#service-times">Plan your visit</a><a class="button" href="https://wa.me/2348056051932" target="_blank" rel="noopener">Message the church <church-icon name="arrow-up-right"/></a></div>
+ </div>
+ <div class="about-media-stack">
+  <a class="invitation-flyer" href="/images/church-invitation-v2.webp" target="_blank" rel="noopener" aria-label="Open our church invitation flyer"><img src="/images/church-invitation-v2.webp" alt="RCCG Jesus Covenant invitation flyer showing our address, weekly services and Hour of Mercy" width="1024" height="1536" loading="lazy"/></a>
+  <figure class="about-church-photo about-sign-photo"><img src="/images/church-sign-enhanced-2026.png" alt="RCCG Jesus Covenant, The Hall of Miracles sign on a clean white wall" width="1448" height="1086" loading="eager" fetchpriority="high" decoding="async"/><figcaption>Jesus Covenant, The Hall of Miracles.</figcaption></figure>
+ </div>
+</section>
+<partial name="_ServiceTimes"/>
+

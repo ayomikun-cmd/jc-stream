@@ -1,0 +1,10 @@
+@model PastorProfile
+@{ ViewData["Title"] = "Pastor profile"; Layout = "_AdminLayout"; }
+<section class="section connect-form-wrap"><div class="section-heading"><div><p class="eyebrow">PUBLIC CHURCH PROFILE</p><h1>Pastor profile.</h1><p>This information appears on the home and About pages.</p></div><a class="button secondary" asp-area="Admin" asp-controller="Services" asp-action="Index">Back to admin</a></div>
+<form asp-action="Save" method="post" class="connect-form"><input type="hidden" asp-for="Id"/><div asp-validation-summary="ModelOnly" class="field-error"></div>
+ <label asp-for="Name">Name</label><input asp-for="Name" maxlength="120"/><span asp-validation-for="Name" class="field-error"></span>
+ <label asp-for="Role">Role</label><input asp-for="Role" maxlength="180"/><span asp-validation-for="Role" class="field-error"></span>
+ <label asp-for="Biography">Biography</label><textarea asp-for="Biography" rows="7" maxlength="3000"></textarea><span asp-validation-for="Biography" class="field-error"></span>
+ <label asp-for="PhotoUrl">Photo path or HTTPS image URL</label><input asp-for="PhotoUrl" maxlength="2048" placeholder="/images/pastor-morakinyo-oloyede.jpg"/><span asp-validation-for="PhotoUrl" class="field-error"></span>
+ <button class="button" type="submit">Save pastor profile</button>
+</form></section>

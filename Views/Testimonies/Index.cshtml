@@ -1,0 +1,4 @@
+@model List<Testimony>
+@{ ViewData["Title"] = "Testimonies"; ViewData["Description"] = "Read testimonies shared by the RCCG Jesus Covenant church family."; }
+<section class="page-head"><p class="eyebrow">GOD IS AT WORK</p><h1>Testimonies.</h1><p>Stories shared by our church family.</p><a class="button" asp-action="Share">Share your testimony</a></section>
+<section class="section testimony-list">@if (Model.Count == 0) { <p class="empty-cell">Approved testimonies will appear here.</p> }@foreach (var item in Model) { <article class="info-card"><blockquote>“@item.Story”</blockquote><p><strong>@(string.IsNullOrWhiteSpace(item.PublicDisplayName) ? "A church member" : item.PublicDisplayName)</strong></p></article> }</section>

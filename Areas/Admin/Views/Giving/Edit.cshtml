@@ -1,0 +1,9 @@
+@model GivingAccount
+@{ ViewData["Title"] = Model.Id == 0 ? "Add giving account" : "Edit giving account"; }
+<section class="section editor"><a asp-action="Index">← Giving accounts</a><h1>@ViewData["Title"]</h1><form asp-action="Save" method="post"><div asp-validation-summary="All" class="validation"></div><input asp-for="Id" type="hidden"/>
+ <label asp-for="AccountName">Account name</label><input asp-for="AccountName" autocomplete="organization" maxlength="150"/><span asp-validation-for="AccountName" class="validation"></span>
+ <label asp-for="BankName">Bank</label><input asp-for="BankName" maxlength="100"/><span asp-validation-for="BankName" class="validation"></span>
+ <label asp-for="AccountNumber">Account number</label><input asp-for="AccountNumber" inputmode="numeric" autocomplete="off" maxlength="10"/><span asp-validation-for="AccountNumber" class="validation"></span>
+ <label asp-for="PaymentUrl">Paystack or Flutterwave link (optional)</label><input asp-for="PaymentUrl" type="url" placeholder="https://" maxlength="1000"/><span asp-validation-for="PaymentUrl" class="validation"></span>
+ <label asp-for="DisplayOrder">Display order</label><input asp-for="DisplayOrder" type="number" min="0" max="999"/><span asp-validation-for="DisplayOrder" class="validation"></span>
+ <label class="checks"><input asp-for="IsActive"/> Show on the public Giving page</label><button class="button" type="submit">Save account</button></form></section>

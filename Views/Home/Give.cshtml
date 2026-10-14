@@ -1,0 +1,15 @@
+@model List<GivingAccount>
+@{ ViewData["Title"] = "Giving"; ViewData["Description"] = "Support the work of RCCG Jesus Covenant in Bodija, Ibadan. Copy verified church account details or use the official secure payment link."; }
+<section class="page-head"><p class="eyebrow">GIVING</p><h1>Give with confidence.</h1><p>Your generosity supports the work of the church. Please check the account name and bank before transferring.</p></section>
+<section class="section giving-public">
+ @if (Model.Count == 0) { <div class="info-card"><h2>Contact the church for giving details</h2><p>Please contact the church office for current verified instructions.</p><a class="button" href="tel:+2348056051932">Call 0805 605 1932</a></div> }
+ else
+ {
+  <div class="giving-grid">@foreach (var account in Model)
+  { <article class="giving-card"><p class="eyebrow">BANK TRANSFER</p><h2>@account.BankName</h2><p>Account name</p><strong>@account.AccountName</strong><p>Account number</p><div class="copy-account-row"><strong class="account-number">@account.AccountNumber</strong><button type="button" class="button secondary copy-account" data-copy-account="@account.AccountNumber" aria-label="Copy account number @account.AccountNumber"><church-icon name="copy"/> Copy number</button></div><span class="copy-status" role="status" aria-live="polite"></span>
+   @if (!string.IsNullOrWhiteSpace(account.PaymentUrl)) { <a class="button" href="@account.PaymentUrl" target="_blank" rel="noopener">Give online <church-icon name="arrow-up-right"/></a> }
+  </article> }</div>
+ }
+ <div class="giving-thanks"><h2>Thank you for giving.</h2><p>We appreciate your generosity and partnership.</p><a asp-action="GivingThankYou">Read a thank-you message</a></div>
+ <p class="privacy-note">If you are unsure about an account, call the church on <a href="tel:+2348056051932">0805 605 1932</a> before making a transfer.</p>
+</section>

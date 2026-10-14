@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /Admin
+Disallow: /Connect/Thanks
+Disallow: /Testimonies/Thanks
+Disallow: /Admin/Account/Login
+Sitemap: https://rccgjc-001-site1.htempurl.com/sitemap.xml

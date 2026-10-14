@@ -1,0 +1,8 @@
+@model List<MinistryGroup>
+@{ ViewData["Title"] = "Ministries and groups"; ViewData["Description"] = "Find ways to connect and serve at RCCG Jesus Covenant in Bodija, Ibadan."; }
+<section class="page-head"><p class="eyebrow">GROW TOGETHER</p><h1>There is a place for you.</h1><p>Connect with a church family and grow through worship, the Word and fellowship.</p></section>
+<section class="section info-grid">
+ @if (Model.Count == 0) { <div class="empty-cell">Please contact the church to learn about current groups and ways to serve.</div> }
+ @foreach (var item in Model) { <article class="info-card"><h2>@item.Name</h2><p>@item.Description</p>@if (!string.IsNullOrWhiteSpace(item.MeetingInfo)) { <p><strong>@item.MeetingInfo</strong></p> }@if (!string.IsNullOrWhiteSpace(item.MoreInfoUrl)) { <a class="text-link" href="@item.MoreInfoUrl" target="_blank" rel="noopener">More information <church-icon name="arrow-up-right"/></a> }</article> }
+ <article class="info-card"><h2>Interested in serving?</h2><p>Contact the church to learn about current groups and ways to serve.</p><a href="https://wa.me/2348056051932?text=Hello%2C%20I%20would%20like%20to%20learn%20about%20serving%20at%20Jesus%20Covenant" target="_blank" rel="noopener">Ask about serving <church-icon name="arrow-up-right"/></a></article>
+</section>

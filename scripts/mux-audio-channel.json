@@ -1,0 +1,8 @@
+{
+  "audio_only": true,
+  "playback_policies": ["public"],
+  "new_asset_settings": {
+    "playback_policies": ["public"],
+    "static_renditions": [{"resolution": "audio-only"}]
+  }
+}

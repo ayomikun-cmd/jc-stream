@@ -1,0 +1,15 @@
+@model CovenantMedia.Models.PastoralMessage
+@{ ViewData["Title"] = string.IsNullOrEmpty(Model.Id) ? "Add short message" : "Edit short message"; }
+<section class="section editor"><a asp-action="Index">← Manage short messages</a><h1>@ViewData["Title"]</h1>
+ <form asp-action="Save" method="post"><div asp-validation-summary="All" class="validation"></div>
+  <input type="hidden" asp-for="Id"/>
+  <label>Message title<input asp-for="Title" placeholder="A short title for this devotion" required/></label>
+  <div class="form-grid"><label>Scripture reference (optional)<input asp-for="ScriptureReference" placeholder="Psalm 124:7 (KJV)"/></label><label>Date posted<input asp-for="PostedOn" type="date"/></label></div>
+  <label>Bible text<textarea asp-for="ScriptureText" rows="4" required placeholder="Paste the scripture text"></textarea></label>
+  <label>Message<textarea asp-for="Message" rows="10" required placeholder="Paste the pastor's message and prayer"></textarea></label>
+  <label class="checks"><input asp-for="IsPublished"/> Publish on the public Messages page</label>
+  <p class="subtle">The message is saved as a draft unless you select Publish. Posted dates are shown on the public page.</p>
+  <button class="button">Save message</button>
+ </form>
+ @if(!string.IsNullOrEmpty(Model.Id)){<form asp-action="Delete" method="post" class="delete-message-form"><input type="hidden" name="id" value="@Model.Id"/><button class="text-button" onclick="return confirm('Remove this short message?')">Delete message</button></form>}
+</section>

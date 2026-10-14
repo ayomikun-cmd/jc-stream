@@ -1,0 +1,26 @@
+@model List<VisitorRequest>
+@{ ViewData["Title"] = "Welcome & care requests"; Layout = "_AdminLayout"; }
+<section class="section admin-requests">
+ <div class="section-heading"><div><p class="eyebrow">PRIVATE MEDIA TEAM INBOX</p><h1>Welcome &amp; care requests.</h1><p>New requests: <strong>@ViewBag.NewCount</strong></p></div><a class="button secondary" asp-area="Admin" asp-controller="Services" asp-action="Index">Back to admin</a></div>
+ <p class="privacy-note">These entries may contain personal or prayer information. Keep them within the authorized church team and remove them when no longer needed.</p>
+ <nav class="request-filters" aria-label="Filter requests"><a asp-action="Index">All requests</a><a asp-action="Index" asp-route-status="New">New</a><a asp-action="Index" asp-route-status="Contacted">Contacted</a><a asp-action="Index" asp-route-status="Closed">Closed</a></nav>
+ @if (Model.Count == 0) { <div class="empty-cell">No requests in this view.</div> }
+ @foreach (var item in Model)
+ {
+  var tags = new List<string>();
+  if (item.IsFirstTime) tags.Add("First visit"); if (item.GaveLifeToChrist) tags.Add("Faith response"); if (item.WantsToJoin) tags.Add("Wants to join"); if (item.HasPrayerRequest) tags.Add("Prayer"); if (item.WantsCounselling) tags.Add("Counselling"); if (item.NeedsWelfareSupport) tags.Add("Care team"); if (item.WantsMembershipInformation) tags.Add("Membership information");
+  var digits = new string(item.Phone.Where(char.IsDigit).ToArray());
+  var waPhone = digits.StartsWith("0") ? "234" + digits[1..] : digits.TrimStart('+');
+  <article class="request-card">
+   <div class="request-heading"><div><h2>@item.Name</h2><p>@item.CreatedUtc.AddHours(1).ToString("dd MMM yyyy · h:mm tt") WAT</p></div><strong class="request-status">@item.Status</strong></div>
+   <p><a href="tel:@item.Phone">@item.Phone</a>@if (!string.IsNullOrWhiteSpace(item.Email)) { <span> · <a href="mailto:@item.Email">@item.Email</a></span> }</p>
+   @if (tags.Count > 0) { <p class="request-tags">@string.Join(" · ", tags)</p> }
+   @if (!string.IsNullOrWhiteSpace(item.Message)) { <div class="request-message">@item.Message</div> }
+   <div class="request-actions"><a class="button secondary" href="https://wa.me/@waPhone" target="_blank" rel="noopener">Contact on WhatsApp</a>
+    @if (item.Status == VisitorRequestStatus.New) { <form asp-action="SetStatus" method="post"><input type="hidden" name="id" value="@item.Id"/><input type="hidden" name="status" value="Contacted"/><button class="button secondary" type="submit">Mark contacted</button></form> }
+    @if (item.Status != VisitorRequestStatus.Closed) { <form asp-action="SetStatus" method="post"><input type="hidden" name="id" value="@item.Id"/><input type="hidden" name="status" value="Closed"/><button class="button secondary" type="submit">Close request</button></form> }
+    <form asp-action="Delete" method="post" data-confirm="Permanently delete this request?"><input type="hidden" name="id" value="@item.Id"/><button class="button danger" type="submit">Delete</button></form>
+   </div>
+  </article>
+ }
+</section>

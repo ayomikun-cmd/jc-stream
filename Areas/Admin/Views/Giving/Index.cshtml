@@ -1,0 +1,9 @@
+@model List<GivingAccount>
+@{ ViewData["Title"] = "Giving accounts"; }
+<section class="section admin-requests"><div class="section-heading"><div><p class="eyebrow">GIVING SETTINGS</p><h1>Giving accounts.</h1><p>Active accounts appear on the public Giving page.</p></div><a class="button" asp-action="Create">Add account</a></div>
+ @if (Model.Count == 0) { <div class="empty-cell">No accounts have been added.</div> }
+ @foreach (var account in Model)
+ {
+  <article class="request-card giving-admin-card"><div><h2>@account.BankName</h2><p>@account.AccountName</p><p>Account number: <strong>@account.AccountNumber</strong></p><p>Display order: @account.DisplayOrder · @(account.IsActive ? "Active on public page" : "Hidden from public page")</p>@if(!string.IsNullOrWhiteSpace(account.PaymentUrl)){<p>Online payment link configured</p>}</div><div class="request-actions"><a class="button secondary" asp-action="Edit" asp-route-id="@account.Id">Edit</a><form asp-action="Delete" method="post" data-confirm="Remove this giving account?"><input type="hidden" name="id" value="@account.Id"/><button class="button danger" type="submit">Remove</button></form></div></article>
+ }
+</section>

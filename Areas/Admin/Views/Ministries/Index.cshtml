@@ -1,0 +1,7 @@
+@model List<MinistryGroup>
+@{ ViewData["Title"] = "Manage ministries"; Layout = "_AdminLayout"; }
+<section class="section admin-requests"><div class="section-heading"><div><p class="eyebrow">CHURCH GROUPS</p><h1>Ministries and groups.</h1><p>Published groups appear on the public Ministries page.</p></div><a class="button" asp-action="Create">Add ministry</a></div>
+ @if (Model.Count == 0) { <div class="empty-cell">No ministry groups yet.</div> }
+ @foreach (var item in Model) { <article class="request-card"><div class="request-heading"><div><h2>@item.Name</h2><p>@(item.IsPublished ? "Published" : "Draft") · Display order @item.DisplayOrder</p><p>@item.Description</p></div></div><div class="request-actions"><a class="button secondary" asp-action="Edit" asp-route-id="@item.Id">Edit</a><form asp-action="Delete" method="post" data-confirm="Remove this ministry?"><input type="hidden" name="id" value="@item.Id"/><button class="button danger" type="submit">Remove</button></form></div></article> }
+ <p><a class="button secondary" asp-area="Admin" asp-controller="Services" asp-action="Index">Back to media admin</a></p>
+</section>

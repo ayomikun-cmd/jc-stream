@@ -1,0 +1,9 @@
+@{ ViewData["Title"] = "Frequently asked questions"; ViewData["Description"] = "Find service times, directions and visitor information for RCCG Jesus Covenant, Bodija, Ibadan."; }
+<section class="page-head"><p class="eyebrow">GOOD TO KNOW</p><h1>Frequently asked questions.</h1><p>If you need something else, contact the church and we will be glad to help.</p></section>
+<section class="section info-grid">
+ <article class="info-card"><h2>When are services?</h2><p>Sunday services are @CovenantMedia.Services.ChurchServiceSchedule.SundayFirst and @CovenantMedia.Services.ChurchServiceSchedule.SundaySecond. Digging Deep is Tuesday, @CovenantMedia.Services.ChurchServiceSchedule.DiggingDeep; Faith Clinic is Thursday, @CovenantMedia.Services.ChurchServiceSchedule.FaithClinic. Hour of Mercy meets on the third Saturday, @CovenantMedia.Services.ChurchServiceSchedule.HourOfMercy.</p></article>
+ <article class="info-card"><h2>Where are you?</h2><p>28 Osuntokun Avenue, Bodija, Ibadan.</p><a href="https://www.google.com/maps/search/?api=1&amp;query=28%20Osuntokun%20Avenue%2C%20Bodija%2C%20Ibadan" target="_blank" rel="noopener">Open directions</a></article>
+ <article class="info-card"><h2>What language is used?</h2><p>Services are in English.</p></article>
+ <article class="info-card"><h2>Is there children’s church and parking?</h2><p>Yes. Children’s church and parking are available.</p></article>
+ <article class="info-card"><h2>Can I watch or listen online?</h2><p>When a service is live, choose Watch live or Listen live. When the stream is offline, our recent messages remain available in the archive.</p><a asp-controller="Live" asp-action="Watch">Go to live</a></article>
+</section>

@@ -1,0 +1,11 @@
+@model MinistryGroup
+@{ ViewData["Title"] = Model.Id == 0 ? "Add ministry" : "Edit ministry"; Layout = "_AdminLayout"; }
+<section class="section connect-form-wrap"><div class="section-heading"><div><p class="eyebrow">CHURCH GROUPS</p><h1>@ViewData["Title"]</h1></div><a class="button secondary" asp-action="Index">Back to ministries</a></div>
+<form asp-action="Save" method="post" class="connect-form"><input type="hidden" asp-for="Id"/><div asp-validation-summary="ModelOnly" class="field-error"></div>
+ <label asp-for="Name">Name</label><input asp-for="Name" maxlength="140"/><span asp-validation-for="Name" class="field-error"></span>
+ <label asp-for="Description">Description</label><textarea asp-for="Description" rows="5" maxlength="1200"></textarea><span asp-validation-for="Description" class="field-error"></span>
+ <label asp-for="MeetingInfo">Meeting time or details (optional)</label><input asp-for="MeetingInfo" maxlength="160"/><span asp-validation-for="MeetingInfo" class="field-error"></span>
+ <label asp-for="MoreInfoUrl">More information link (optional)</label><input asp-for="MoreInfoUrl" type="url" placeholder="https://…"/><span asp-validation-for="MoreInfoUrl" class="field-error"></span>
+ <label asp-for="DisplayOrder">Display order</label><input asp-for="DisplayOrder" type="number" min="0" max="9999"/><span asp-validation-for="DisplayOrder" class="field-error"></span>
+ <label><input asp-for="IsPublished"/> Publish on the website</label><button class="button" type="submit">Save ministry</button>
+</form></section>

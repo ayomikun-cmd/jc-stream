@@ -1,0 +1,24 @@
+@model List<GalleryAlbumCard>
+@using System.Globalization
+@{ViewData["Description"]="Photo albums from services, celebrations and church life at RCCG Jesus Covenant in Bodija, Ibadan."; ViewData["Title"]="Gallery";}
+@section Head { <link rel="stylesheet" href="~/css/gallery.css" asp-append-version="true" /> }
+<section class="page-head"><p class="eyebrow">FAITH · FAMILY · FELLOWSHIP</p><h1>Life at Jesus Covenant.</h1><p>Moments from our services, celebrations and church family.</p></section>
+<section class="section gallery-page">
+ @if(Model.Count==0){<p>Our photo albums are being prepared. Please visit again soon.</p>}
+ else
+ {
+  <div class="gallery-albums">
+   @foreach(var album in Model)
+   {
+    <a class="gallery-album-card" asp-controller="Gallery" asp-action="Album" asp-route-slug="@album.Slug">
+     <div class="gallery-album-cover"><img src="@Url.Action("Photo","Gallery",new{id=album.CoverPhotoId})" alt="" loading="lazy"/><span>@album.PhotoCount @(album.PhotoCount==1?"photo":"photos")</span></div>
+     <div class="gallery-album-card-body"><h2>@album.Title</h2><p class="gallery-album-date">@album.Date.AddHours(1).ToString("d MMMM yyyy",CultureInfo.InvariantCulture)</p>
+      @if(!string.IsNullOrWhiteSpace(album.Description)){<p class="gallery-album-summary">@album.Description</p>}
+      <span class="gallery-album-open">View album →</span>
+     </div>
+    </a>
+   }
+  </div>
+ }
+ <div class="gallery-facebook"><p>Looking for more photos and church moments?</p><a class="button secondary" href="https://www.facebook.com/RCCGJCIbadan" target="_blank" rel="noopener">Visit our Facebook page <church-icon name="arrow-up-right"/></a></div>
+</section>

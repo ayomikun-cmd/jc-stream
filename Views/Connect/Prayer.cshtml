@@ -1,0 +1,15 @@
+@model PrayerRequestInput
+@{ ViewData["Title"] = "Prayer request"; ViewData["Description"] = "Share a prayer request with the authorized prayer team at RCCG Jesus Covenant, Bodija, Ibadan."; }
+<section class="page-head"><p class="eyebrow">WE WILL PRAY WITH YOU</p><h1>Share a prayer request.</h1><p>You do not have to carry it alone. Our church prayer team will pray with you.</p></section>
+<section class="section connect-form-wrap">
+ <form asp-action="Prayer" method="post" class="connect-form">
+  <div asp-validation-summary="ModelOnly" class="field-error"></div>
+  <label asp-for="Name">Your name</label><input asp-for="Name" autocomplete="name"/><span asp-validation-for="Name" class="field-error"></span>
+  <label asp-for="Phone">Phone number (optional)</label><input asp-for="Phone" type="tel" autocomplete="tel"/><span asp-validation-for="Phone" class="field-error"></span>
+  <label asp-for="Email">Email (optional)</label><input asp-for="Email" type="email" autocomplete="email"/><span asp-validation-for="Email" class="field-error"></span>
+  <label asp-for="Message">How can we pray for you?</label><textarea asp-for="Message" rows="6" required></textarea><span asp-validation-for="Message" class="field-error"></span>
+  <div class="honeypot" aria-hidden="true"><label>Leave this blank<input asp-for="Website" tabindex="-1" autocomplete="off"/></label></div>
+  <button class="button" type="submit">Send prayer request</button>
+  <p class="privacy-note">This request will be read by authorized church administrators and the prayer team. Please avoid sharing highly sensitive details. Contact the church by phone if you prefer to speak directly.</p>
+ </form>
+</section>

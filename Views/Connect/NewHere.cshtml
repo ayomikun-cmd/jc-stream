@@ -1,0 +1,24 @@
+@model NewHereInput
+@{ ViewData["Title"] = "I'm New Here"; ViewData["Description"] = "Plan a visit, ask for prayer or contact the welcome team at RCCG Jesus Covenant in Bodija, Ibadan."; }
+<section class="page-head"><p class="eyebrow">WE WOULD LOVE TO WELCOME YOU</p><h1>Let’s take the next step.</h1><p>Tell us how we can welcome or support you. Tick any that apply.</p></section>
+<section class="section connect-form-wrap">
+ <form asp-action="NewHere" method="post" class="connect-form">
+  <div asp-validation-summary="ModelOnly" class="field-error"></div>
+  <fieldset><legend>How can we help?</legend>
+   <label><input asp-for="IsFirstTime"/> It’s my first time visiting</label>
+   <label><input asp-for="GaveLifeToChrist"/> I gave my life to Christ</label>
+   <label><input asp-for="WantsToJoin"/> I would like to join the church</label>
+   <label><input asp-for="HasPrayerRequest"/> I have a prayer request</label>
+   <label><input asp-for="WantsCounselling"/> I would like counselling</label>
+   <label><input asp-for="NeedsWelfareSupport"/> I would like to speak with the care team</label>
+   <label><input asp-for="WantsMembershipInformation"/> Please share membership information</label>
+  </fieldset>
+  <label asp-for="Name">Your name</label><input asp-for="Name" autocomplete="name"/><span asp-validation-for="Name" class="field-error"></span>
+  <label asp-for="Phone">Phone number (WhatsApp if possible)</label><input asp-for="Phone" type="tel" autocomplete="tel"/><span asp-validation-for="Phone" class="field-error"></span>
+  <label asp-for="Email">Email (optional)</label><input asp-for="Email" type="email" autocomplete="email"/><span asp-validation-for="Email" class="field-error"></span>
+  <label asp-for="Message">Anything you would like us to know? (optional)</label><textarea asp-for="Message" rows="5"></textarea><span asp-validation-for="Message" class="field-error"></span>
+  <div class="honeypot" aria-hidden="true"><label>Leave this blank<input asp-for="Website" tabindex="-1" autocomplete="off"/></label></div>
+  <button class="button" type="submit">Send to the church</button>
+  <p class="privacy-note">Your request will be visible to authorized church administrators so the appropriate team can respond. Please do not include financial, medical or other highly sensitive details here. You can contact the church directly by phone if you prefer.</p>
+ </form>
+</section>

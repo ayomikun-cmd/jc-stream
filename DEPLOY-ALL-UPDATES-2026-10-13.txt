@@ -1,0 +1,12 @@
+JC Stream — All current website updates (13 October 2026)
+
+The package is built from the current site source in the Desktop JC Stream folder. It includes the recent album-page/gallery and theme updates, home/About content, and the 11 original church photos. The exterior appears on the homepage and About page. The photos are unchanged.
+
+Deploy
+1. Back up the live site's CovenantMedia.dll and wwwroot folder.
+2. Upload this ZIP to the website root (/site1) in SmarterASP File Manager.
+3. Extract into /site1 and allow files to be overwritten. Keep the CovenantMedia.dll at the website root and preserve the wwwroot paths.
+4. Restart the site if it does not restart automatically.
+5. Open /Gallery once. The “Our Church” album will be added to the existing gallery database and will then appear in Admin > Gallery, where more photos can be added.
+
+The application applies its included database migrations on startup. Do not manually re-run an older database update tool for this deployment.

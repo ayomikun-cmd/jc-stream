@@ -1,0 +1,14 @@
+JC STREAM - LISTEN / ADMIN UPDATE
+
+Deploy package: JC-Stream-Listen-Admin-Update-2026-10-11.zip
+Package contents: CovenantMedia.dll only
+
+SmarterASP deployment steps
+1. In the hosting control panel, open File Manager for the website and enter /site1 (the application root).
+2. If the site is running, stop it from the hosting panel if that option is available.
+3. Rename the existing CovenantMedia.dll to CovenantMedia.dll.bak. Keep it for rollback.
+4. Upload the ZIP file to /site1 and extract it into /site1, allowing it to replace CovenantMedia.dll.
+5. Confirm the new CovenantMedia.dll is present, then start the site again.
+6. Open Listen Live and the mobile Admin page to confirm they load correctly. If the site fails to start, remove the new DLL, rename CovenantMedia.dll.bak back to CovenantMedia.dll, and start the site.
+
+This package contains a compiled site update; it does not require a database migration.
