@@ -14,7 +14,9 @@
        the site goes down, because audio is data and cannot lock the app.
     3. Drops app_offline.htm on the site so IIS releases CovenantMedia.dll.
     4. Uploads CovenantMedia.dll to the site root (/site1 by default).
-    5. Uploads wwwroot file by file, creating any missing folders.
+    5. Uploads wwwroot file by file, creating any missing folders, but skips
+       any file the server already holds at the same size, so a deploy that
+       changes nothing only costs one directory listing per folder.
     6. Compares the remote DLL size with the local one.
     7. Deletes app_offline.htm, which starts the application again.
     8. Runs database-update-*.sql (or the file given with -SqlScript) through
@@ -316,6 +318,7 @@ try {
             Write-Step 'Dry run: nothing is uploaded'
             foreach ($f in $files) { Write-Host ('    -> {0}{1}/{2}' -f $baseUrl, $remoteRoot, $f.Remote) }
             foreach ($f in $recFiles) { Write-Host ('    -> {0}{1}/{2}/{3} ({4:N1} MB)' -f $baseUrl, $remoteRoot, $recordingsRemote, $f.Name, ($f.Length / 1MB)) }
+            Write-Host '    -> wwwroot files already on the server at the same size would be skipped'
             if ($SkipCleanup) { Write-Host '    -> leftover cleanup skipped (-SkipCleanup)' }
             else { Write-Host '    -> leftover zips/notes in the site root would be deleted (folders and live config files stay)' }
             if (Get-EnvValue 'JC_SQL_CONNECTION') {
@@ -407,14 +410,33 @@ try {
             Send-File -LocalPath $f.Local -Relative $f.Remote
             Write-Ok ('{0} -> {1}{2}/{3}' -f (Split-Path $f.Local -Leaf), $baseUrl, $remoteRoot, $f.Remote)
         }
+        # Every web file used to be re-uploaded on each deploy, which is what made
+        # a no-change run take twenty minutes. One directory listing per folder is
+        # enough to spot the files the server already has at the same size.
         $webFiles = @($files | Where-Object { $_.Remote -like "$webRootName/*" })
-        $n = 0
+        $webDirs = @($webFiles | ForEach-Object { $_.Remote -replace '/[^/]+$', '' } | Sort-Object -Unique)
+        $remoteSizes = @{}
+        foreach ($dir in $webDirs) { $remoteSizes[$dir] = Get-RemoteFileSizes $dir }
+        Write-Ok ('checked {0} remote folder(s) under {1}/{2}' -f $webDirs.Count, $remoteRoot, $webRootName)
+
+        $sent = 0
+        $current = 0
         foreach ($f in $webFiles) {
+            $dir = $f.Remote -replace '/[^/]+$', ''
+            $name = ($f.Remote -split '/')[-1]
+            $localSize = (Get-Item -LiteralPath $f.Local).Length
+            # A folder that could not be listed comes back empty, so anything
+            # still unknown is uploaded rather than assumed current.
+            if ($remoteSizes.ContainsKey($dir) -and $remoteSizes[$dir].ContainsKey($name) -and
+                $remoteSizes[$dir][$name] -eq $localSize) {
+                $current++
+                continue
+            }
             Send-File -LocalPath $f.Local -Relative $f.Remote
-            $n++
-            if ($n % 25 -eq 0) { Write-Host ('       {0}/{1} web files' -f $n, $webFiles.Count) }
+            $sent++
+            if ($sent % 25 -eq 0) { Write-Host ('       {0} uploaded so far' -f $sent) }
         }
-        Write-Ok ('{0} web files uploaded under {1}{2}/{3}' -f $webFiles.Count, $baseUrl, $remoteRoot, $webRootName)
+        Write-Ok ('{0} web files uploaded, {1} already current under {2}{3}/{4}' -f $sent, $current, $baseUrl, $remoteRoot, $webRootName)
 
         Write-Step 'Confirming the DLL really sits at the site root'
         $localSize = (Get-Item $dll).Length
