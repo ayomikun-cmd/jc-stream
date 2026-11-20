@@ -18,14 +18,15 @@ public class HomeController(MediaDbContext db) : Controller
  public async Task<IActionResult> Index()
  {
   var next = CovenantMedia.Services.UpcomingServiceScheduler.Next(DateTime.UtcNow);
-  // Public event cards disappear when their WAT calendar date begins.
-  var firstUpcomingEventUtc = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(1).Date.AddDays(1).AddHours(-1), DateTimeKind.Utc);
+  // An event stays listed until it ends, or for 3 hours after it starts when no end time is set.
+  var nowUtc = DateTime.UtcNow;
   ViewBag.NextServiceName = next.Name;
+  ViewBag.InProgressName = CovenantMedia.Services.UpcomingServiceScheduler.InProgress(DateTime.UtcNow)?.Name;
   ViewBag.NextServiceUtc = new DateTimeOffset(next.StartsAtUtc, TimeSpan.Zero).ToString("O");
  return View(new HomeViewModel {
    LiveService=await db.Services.AsNoTracking().Where(x=>x.IsPublished && x.IsLive && x.StartsAtUtc<=DateTime.UtcNow && x.StartsAtUtc>=DateTime.UtcNow.AddHours(-5)).SingleOrDefaultAsync(),
    Recordings=await db.Services.AsNoTracking().Include(x=>x.Speaker).Include(x=>x.Series).Where(x=>x.IsPublished && !x.IsLive).OrderByDescending(x=>x.StartsAtUtc).Take(3).ToListAsync(),
-   Events=await db.EventAnnouncements.AsNoTracking().Where(x=>x.IsPublished && x.StartsAtUtc>=firstUpcomingEventUtc).OrderBy(x=>x.StartsAtUtc).Take(3).ToListAsync(),
+   Events=await db.EventAnnouncements.AsNoTracking().Where(x=>x.IsPublished && (x.EndsAtUtc ?? x.StartsAtUtc.AddHours(3)) >= nowUtc).OrderBy(x=>x.StartsAtUtc).Take(3).ToListAsync(),
    Pastor=await db.PastorProfiles.AsNoTracking().OrderBy(x=>x.Id).FirstOrDefaultAsync() ?? DefaultPastor()
   });
  }
@@ -34,10 +35,10 @@ public class HomeController(MediaDbContext db) : Controller
  public async Task<IActionResult> Ministries() => View(await db.MinistryGroups.AsNoTracking().Where(x => x.IsPublished).OrderBy(x => x.DisplayOrder).ThenBy(x => x.Name).ToListAsync());
  public async Task<IActionResult> Events()
  {
-  // Hide an event once its WAT date begins, even if its start time is later that day.
-  var firstUpcomingEventUtc = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(1).Date.AddDays(1).AddHours(-1), DateTimeKind.Utc);
+  // An event stays listed until it ends, or for 3 hours after it starts when no end time is set.
+  var nowUtc = DateTime.UtcNow;
   return View(await db.EventAnnouncements.AsNoTracking()
-   .Where(x => x.IsPublished && x.StartsAtUtc >= firstUpcomingEventUtc)
+   .Where(x => x.IsPublished && (x.EndsAtUtc ?? x.StartsAtUtc.AddHours(3)) >= nowUtc)
    .OrderBy(x => x.StartsAtUtc).Take(100).ToListAsync());
  }
  public async Task<IActionResult> Give() => View(await db.GivingAccounts.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ThenBy(x => x.BankName).ToListAsync());

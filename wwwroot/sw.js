@@ -16,8 +16,8 @@ self.addEventListener('push', event => {
   try { message = event.data ? event.data.json() : {}; } catch { message = {body: event.data?.text() || ''}; }
   event.waitUntil(self.registration.showNotification(message.title || 'RCCG Jesus Covenant is live', {
     body: message.body || 'Join the live service now.',
-    icon: '/images/rccg-logo.jpg',
-    badge: '/images/rccg-logo.jpg',
+    icon: '/images/icon-192.png',
+    badge: '/images/icon-192.png',
     tag: message.tag || 'rccgjc-live-service',
     data: {url: message.url || '/Live/Watch'},
     renotify: true

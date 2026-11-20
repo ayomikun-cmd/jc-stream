@@ -1,12 +1,52 @@
+@using CovenantMedia.Services
+@{
+ var slots = new[] {
+  new { tab = "svc-tab-sunday", name = "Sunday first service", day = 0, hour = 8, minute = 0, nth = 0 },
+  new { tab = "svc-tab-sunday", name = "Sunday second service", day = 0, hour = 9, minute = 50, nth = 0 },
+  new { tab = "svc-tab-digging-deep", name = "Tuesday · Digging Deep", day = 2, hour = 17, minute = 0, nth = 0 },
+  new { tab = "svc-tab-faith-clinic", name = "Thursday · Faith Clinic", day = 4, hour = 17, minute = 0, nth = 0 },
+  new { tab = "svc-tab-hour-of-mercy", name = "Hour of Mercy", day = 6, hour = 8, minute = 0, nth = 3 }
+ };
+}
 <section class="section welcome-next" id="service-times">
- <p class="eyebrow">JOIN US IN PERSON</p><h2>Plan your visit.</h2>
+ <p class="eyebrow">JOIN US IN PERSON</p>
+ <h2>Plan your visit.</h2>
  <p>28 Osuntokun Avenue, Bodija, Ibadan. All times are West Africa Time (WAT).</p>
- <div class="next-step-grid service-times-grid">
-  <article><h3>Sunday services</h3><p>First service: @CovenantMedia.Services.ChurchServiceSchedule.SundayFirst<br/>Second service: @CovenantMedia.Services.ChurchServiceSchedule.SundaySecond</p></article>
-  <article><h3>Tuesday · Digging Deep</h3><p>@CovenantMedia.Services.ChurchServiceSchedule.DiggingDeep</p></article>
-  <article><h3>Thursday · Faith Clinic</h3><p>@CovenantMedia.Services.ChurchServiceSchedule.FaithClinic</p></article>
-  <article><h3>Hour of Mercy</h3><p>Third Saturday of every month<br/>@CovenantMedia.Services.ChurchServiceSchedule.HourOfMercy</p></article>
+
+ <p class="next-gathering" data-next-gathering hidden><span class="pulse-dot" aria-hidden="true"></span>Next service: <strong data-next-gathering-name></strong><span data-next-gathering-when></span></p>
+
+ <div class="service-tabs" data-service-tabs>
+  <div class="service-tablist" role="tablist" aria-label="Weekly services">
+   <button type="button" role="tab" id="svc-tab-sunday" aria-controls="svc-panel-sunday" aria-selected="true">Sunday<span>First &amp; second service</span></button>
+   <button type="button" role="tab" id="svc-tab-digging-deep" aria-controls="svc-panel-digging-deep" aria-selected="false" tabindex="-1">Digging Deep<span>Tuesday</span></button>
+   <button type="button" role="tab" id="svc-tab-faith-clinic" aria-controls="svc-panel-faith-clinic" aria-selected="false" tabindex="-1">Faith Clinic<span>Thursday</span></button>
+   <button type="button" role="tab" id="svc-tab-hour-of-mercy" aria-controls="svc-panel-hour-of-mercy" aria-selected="false" tabindex="-1">Hour of Mercy<span>Third Saturday</span></button>
+  </div>
+  <div class="service-panels">
+   <div class="service-panel is-current" role="tabpanel" id="svc-panel-sunday" aria-labelledby="svc-tab-sunday" tabindex="0">
+    <h3>Sunday services</h3>
+    <p>First service: @ChurchServiceSchedule.SundayFirst<br/>Second service: @ChurchServiceSchedule.SundaySecond</p>
+    <p class="service-panel-note">Two gatherings every Sunday morning. Come a little early for a good seat, or join us online.</p>
+   </div>
+   <div class="service-panel" role="tabpanel" id="svc-panel-digging-deep" aria-labelledby="svc-tab-digging-deep" tabindex="0" hidden>
+    <h3>Tuesday · Digging Deep</h3>
+    <p>@ChurchServiceSchedule.DiggingDeep</p>
+    <p class="service-panel-note">A midweek Bible study where we go deeper into the Word together.</p>
+   </div>
+   <div class="service-panel" role="tabpanel" id="svc-panel-faith-clinic" aria-labelledby="svc-tab-faith-clinic" tabindex="0" hidden>
+    <h3>Thursday · Faith Clinic</h3>
+    <p>@ChurchServiceSchedule.FaithClinic</p>
+    <p class="service-panel-note">A time of teaching and prayer for anyone trusting God for something.</p>
+   </div>
+   <div class="service-panel" role="tabpanel" id="svc-panel-hour-of-mercy" aria-labelledby="svc-tab-hour-of-mercy" tabindex="0" hidden>
+    <h3>Hour of Mercy</h3>
+    <p>Third Saturday of every month<br/>@ChurchServiceSchedule.HourOfMercy</p>
+    <p class="service-panel-note">Monthly prayer and thanksgiving at the start of the weekend.</p>
+   </div>
+  </div>
  </div>
+
  <p class="upcoming-events-link"><a class="text-link" asp-controller="Home" asp-action="Events">Upcoming events <church-icon name="arrow-right"/></a></p>
  <p><a class="text-link" href="https://www.google.com/maps/search/?api=1&amp;query=28%20Osuntokun%20Avenue%2C%20Bodija%2C%20Ibadan" target="_blank" rel="noopener">Get directions <church-icon name="arrow-up-right"/></a></p>
+ <script type="application/json" id="service-schedule">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(slots))</script>
 </section>

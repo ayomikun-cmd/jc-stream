@@ -2,6 +2,12 @@
 
 Status: deployed on SmarterASP at https://rccgjc-001-site1.htempurl.com/. Video and the separate audio channel have played successfully, but audio interruptions still need a fresh live test. The mobile web-app manifest and offline fallback are installed; real-device installation testing is pending. See HOSTED-MAINTENANCE.md for current deployment, domain, backup and transcription instructions.
 
+> **Mux is retired as of November 2026.** Live video is now YouTube and/or Facebook: paste each public
+> live link into the service's **Facebook live URL** and **YouTube live URL** fields in Admin. The Watch
+> Live page embeds both players with a switch between them, and a service with neither link shows no
+> player rather than any old stream. The Mux material below is kept only as a record of the earlier
+> setup; it no longer describes how the site is run.
+
 ## Genuine live audio
 In Mux's Create live stream request editor, use scripts/mux-audio-channel.json. This creates a separate audio-only channel with public playback and an M4A recording rendition. Do not change the existing video channel to audio_only: that would remove its video output.
 

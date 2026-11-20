@@ -1,0 +1,28 @@
+JC Stream — Performance and security update (5 November 2026)
+
+This package is built from the current site source in the Desktop JC Stream folder.
+
+What is inside
+- CovenantMedia.dll — response compression (Brotli/Gzip) and the four security headers (Content-Security-Policy, X-Frame-Options, Referrer-Policy, Permissions-Policy). It also caches the homepage monthly-theme lookup for 60 seconds instead of querying the database on every page view.
+- wwwroot — the full web folder, including two new .webp images and the new admin script that replaces an inline script.
+
+Smaller images
+- church-sign-enhanced-2026.webp — 1,998 KB to 123 KB (homepage hero and About page)
+- ibadan-praise-2026.webp — 591 KB to 307 KB (Ibadan Praise event poster)
+The original .png and .jpg files are kept on purpose: the slideshow script falls back to them for visitors whose browser still has an older cached page. Do not delete them.
+
+Deploy
+1. Back up the live CovenantMedia.dll and the whole wwwroot folder.
+2. Upload this ZIP to the website root (/site1) in SmarterASP File Manager.
+3. Extract into /site1 and allow files to be overwritten. Keep CovenantMedia.dll at the website root and preserve the wwwroot paths — do not extract into /site1/wwwroot.
+4. Restart the application or recycle the app pool so the new DLL is loaded.
+5. There is no database change and no migration step. Nothing in this package touches the database.
+
+Check after deploying
+- Hard-refresh the homepage (Ctrl+F5). The church sign photo should still appear, now served as a .webp.
+- Browser DevTools > Network > any request > Response Headers should show content-security-policy, x-frame-options: SAMEORIGIN, referrer-policy and permissions-policy, with content-encoding: br on the page and the CSS.
+- DevTools > Console should show no "Refused to ..." messages. If one appears it names the blocked source; loosen that single rule in Program.cs rather than removing the policy.
+- Watch Live still plays, and Admin > Short messages > Delete still asks "Remove this short message?".
+
+Rollback
+Restore the backed-up CovenantMedia.dll and wwwroot folder, then restart. The new .webp files are additions and can stay.

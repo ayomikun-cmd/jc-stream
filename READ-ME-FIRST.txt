@@ -1,0 +1,26 @@
+RCCG JESUS COVENANT - JC-MEDIA ALL FIXES 11-14
+=============================================
+This package replaces the website's code (CovenantMedia.dll) and its files (wwwroot).
+It adds: the three social app icons in the header, the "Do you want to give your life
+to Christ?" section on the home page, and the corrected header layout.
+
+HOW TO APPLY (SmarterASP control panel)
+---------------------------------------
+1. Control Panel -> Websites -> your site -> File Manager.
+2. Open the folder that contains CovenantMedia.dll (usually "site1").
+3. Upload "app_offline.htm" from this package into that same folder.
+   Then open the website in a browser. It must say "The site is being updated".
+   Do not continue until you see that page - it is what releases the locked DLL.
+4. Upload this whole zip into that same folder and use the panel's Extract / Unzip.
+   Choose overwrite/replace for every file.
+5. Delete "app_offline.htm" from that folder. Optionally delete the uploaded zip.
+6. If the panel has Restart / Recycle for the site or application pool, click it once.
+
+IMPORTANT
+---------
+- Extract in the folder that holds CovenantMedia.dll - NOT inside wwwroot, or you will
+  end up with wwwroot/wwwroot and the site will look unstyled.
+- If extraction says CovenantMedia.dll "is in use", the site did not go offline in step 3.
+  Re-upload app_offline.htm, confirm the updating page shows, then extract again.
+- Never extract this zip while the site is answering normally: the DLL will be skipped
+  and the site will keep running the old code (that is what happened before).

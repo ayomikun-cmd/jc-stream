@@ -121,7 +121,3 @@ For another machine/server pass -ConnectionString with that server's connection 
 See OBS-SETUP.md for the complete broadcast walkthrough, and CONTENT-SOURCES.md for the source of every church detail/image. Media team → Connect OBS provides the same essential steps inside the app. Service schedules, street address and pastor names have not been invented.
 
 No streaming provider, stream key, automatic recording importer or paid account is connected yet.
-
-## Source repository
-
-This repository includes the application source and setup instructions. Build output, local databases, credentials, uploaded runtime files, and deployment archives are excluded. Configure your own environment and create a development database before running the application.

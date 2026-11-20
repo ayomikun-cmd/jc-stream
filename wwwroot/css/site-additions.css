@@ -1,0 +1,79 @@
+/* Loaded after site.css. Social app icons, slideshow dots and admin dashboard groups. */
+
+/* ---------- Social app icons ---------- */
+.social-apps{list-style:none;margin:0;padding:0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.social-apps li{margin:0;padding:0}
+.social-apps a{display:inline-flex;flex-direction:column;align-items:center;gap:8px;text-decoration:none;border-radius:12px;color:inherit;transition:transform .15s ease}
+.social-apps .social-icon{display:block;width:40px;height:40px;border-radius:10px;box-shadow:0 1px 3px rgba(11,31,92,.25)}
+.social-apps a:hover,.social-apps a:focus-visible{transform:translateY(-2px)}
+.social-apps a:focus-visible{outline:3px solid #8fb0ff;outline-offset:3px}
+.social-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.social-apps--topbar{gap:8px}
+.social-apps--topbar .social-icon{width:26px;height:26px;border-radius:7px;box-shadow:none}
+.social-apps--footer{margin-top:14px}
+.social-apps--footer .social-icon{width:38px;height:38px}
+.social-apps--inline .social-icon{width:30px;height:30px;border-radius:8px}
+.social-apps--large{gap:22px}
+.social-apps--large .social-icon{width:64px;height:64px;border-radius:16px}
+.social-apps--large .social-label{position:static;width:auto;height:auto;clip:auto;overflow:visible;font-weight:700;font-size:.95rem}
+.follow-us{margin-top:30px}
+.follow-us .eyebrow{margin-bottom:12px}
+.footer-contact{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+@media (prefers-reduced-motion:reduce){.social-apps a{transition:none}.social-apps a:hover,.social-apps a:focus-visible{transform:none}}
+
+/* ---------- Slideshow dots: small round dots at the bottom of the photos (self-contained) ---------- */
+.slideshow-dots{position:absolute;z-index:7;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:10px;margin:0;padding:0;border:0;background:transparent}
+.slideshow-dot{position:relative;display:block;width:10px;height:10px;min-width:10px;min-height:10px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 1px 4px rgba(0,0,0,.4);transform:none;cursor:pointer;transition:transform .18s ease,background-color .18s ease}
+.slideshow-dot::before{content:"";position:absolute;inset:-9px} /* bigger tap area without a bigger dot */
+.slideshow-dot:hover{background:rgba(255,255,255,.85)}
+.slideshow-dot[aria-current="true"]{width:10px;min-width:10px;background:#fff;transform:scale(1.35)}
+.slideshow-dot:focus-visible{outline:3px solid #fff;outline-offset:4px}
+@media (max-width:700px){.slideshow-dots{bottom:12px;gap:9px}.slideshow-dot{width:9px;height:9px;min-width:9px;min-height:9px}}
+@media (prefers-reduced-motion:reduce){.slideshow-dot{transition:none}}
+
+/* ---------- Admin dashboard ---------- */
+.admin-groups{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin:18px 0 28px}
+.admin-group{border:1px solid rgba(128,128,128,.28);border-radius:12px;padding:16px}
+.admin-group h2{font-size:1rem;margin:0 0 10px}
+.admin-group .actions{display:flex;flex-wrap:wrap;gap:8px}
+.count-badge{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;margin-left:8px;border-radius:999px;background:#d92d20;color:#fff;font-size:.78rem;font-weight:700}
+.inline-form{display:inline;margin:0}
+.admin-status-line{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.row-actions form{margin:0}
+
+/* ---------- Light theme: top bar and hero ---------- */
+/* The dark navy top bar and hero overlay are kept for dark mode; in light mode the
+   same areas use pale surfaces with dark text so the page does not look half dark. */
+:root:not([data-theme=dark]) .topbar{background:#eef3fb;color:#24406b;border-bottom:1px solid #dbe5f3}
+:root:not([data-theme=dark]) .topbar a{color:#24406b}
+:root:not([data-theme=dark]) .topbar a:hover,:root:not([data-theme=dark]) .topbar a:focus-visible{color:var(--primary)}
+:root:not([data-theme=dark]) .topbar .social-apps .social-icon{box-shadow:0 1px 2px #24406b26}
+
+
+
+:root:not([data-theme=dark]) .story-image{background:#dde7f5}
+
+:root:not([data-theme=dark]) .monthly-theme-banner{background:#e8effb;color:#12233f;border-bottom:1px solid #d7e2f3}
+:root:not([data-theme=dark]) .monthly-theme-banner>span{color:var(--primary)}
+:root:not([data-theme=dark]) .monthly-theme-banner small{color:#3d4f6b}
+
+
+/* "See you at church" band: navy in dark mode, a pale panel in light mode. */
+:root:not([data-theme=dark]) .connect-section{background:#eef3fb;color:var(--ink);border-top:1px solid #dbe5f3}
+:root:not([data-theme=dark]) .connect-section .eyebrow{color:var(--primary)}
+:root:not([data-theme=dark]) .connect-section p{color:#31405c}
+:root:not([data-theme=dark]) .contact-list a{border-bottom-color:#d7e2f3}
+:root:not([data-theme=dark]) .contact-list a>span{color:#3d4f6b}
+:root:not([data-theme=dark]) .contact-list strong{color:var(--ink)}
+
+/* Offline player panel: keeps the dimmed photo, but reads as a pale media panel. */
+:root:not([data-theme=dark]) .offline-player{background:#eef3fb;color:var(--ink);border:1px solid #dbe5f3}
+:root:not([data-theme=dark]) .offline-player>img{opacity:.14}
+:root:not([data-theme=dark]) .offline-label{background:#0d1c3314;border-color:#0d1c332e}
+:root:not([data-theme=dark]) .offline-play{border-color:#0d1c333d}
+:root:not([data-theme=dark]) .offline-content p{color:#31405c}
+:root:not([data-theme=dark]) .next-service-countdown{background:#fff;border-color:#d7e2f3}
+:root:not([data-theme=dark]) .next-service-countdown time{color:#3d4f6b}
+:root:not([data-theme=dark]) .offline-content .button.light{border-color:#c8d7ee;box-shadow:0 1px 3px #0d1c3314}
+

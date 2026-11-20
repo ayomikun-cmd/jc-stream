@@ -36,6 +36,8 @@ public sealed class GalleryAlbumCard
 public sealed class GalleryPhotoDescriptionInput
 {
  public string Id { get; set; } = "";
- [StringLength(300)] public string Caption { get; set; } = "";
- [StringLength(300)] public string AltText { get; set; } = "";
+ // Both fields are optional in the editor, so they must be nullable: on a non-nullable string MVC adds an
+ // implicit required rule, and pressing Save with an empty box would silently refuse to save the photo text.
+ [StringLength(300)] public string? Caption { get; set; }
+ [StringLength(300)] public string? AltText { get; set; }
 }

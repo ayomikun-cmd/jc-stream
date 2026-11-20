@@ -14,5 +14,10 @@ public static class ChurchServiceSchedule
     public static readonly TimeSpan DiggingDeepStarts = new(17, 0, 0);
     public static readonly TimeSpan FaithClinicStarts = new(17, 0, 0);
     public static readonly TimeSpan HourOfMercyStarts = new(8, 0, 0);
+    public static readonly TimeSpan SundayFirstEnds = new(9, 50, 0);
+    public static readonly TimeSpan SundaySecondEnds = new(11, 50, 0);
+    public static readonly TimeSpan DiggingDeepEnds = new(18, 0, 0);
+    public static readonly TimeSpan FaithClinicEnds = new(18, 0, 0);
+    public static readonly TimeSpan HourOfMercyEnds = new(9, 30, 0);
     public const int HourOfMercyWeekOfMonth = 3;
 }

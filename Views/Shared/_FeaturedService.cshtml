@@ -1,0 +1,34 @@
+@model Service
+@using CovenantMedia.Infrastructure
+@{
+ var poster = string.IsNullOrWhiteSpace(Model.ThumbnailUrl) ? "/images/worship-together.jpg" : Model.ThumbnailUrl;
+ var hasRecording = Model.HasRecording;
+ // The dedicated per-platform fields win; older items only ever had the single VideoRecordingUrl.
+ var facebookRecordingLink = !string.IsNullOrWhiteSpace(Model.FacebookRecordingUrl) ? Model.FacebookRecordingUrl : (RecordingLinks.IsFacebook(Model.VideoRecordingUrl) ? Model.VideoRecordingUrl : null);
+ var youtubeRecordingLink = !string.IsNullOrWhiteSpace(Model.YouTubeRecordingUrl) ? Model.YouTubeRecordingUrl : (RecordingLinks.YouTubeEmbedUrl(Model.VideoRecordingUrl) is not null ? Model.VideoRecordingUrl : null);
+ var facebookLink = facebookRecordingLink ?? ChurchContact.FacebookVideosUrl;
+ var facebookLabel = facebookRecordingLink is not null ? "Watch on Facebook" : "Videos on Facebook";
+ var youtubeLink = youtubeRecordingLink ?? ChurchContact.YouTubeUrl;
+ var youtubeLabel = youtubeRecordingLink is not null ? "Watch on YouTube" : "YouTube channel";
+}
+<section class="section featured-service-section">
+ <div class="featured-service">
+  <a class="featured-preview" asp-area="" asp-controller="Services" asp-action="Details" asp-route-id="@Model.Id" aria-label="@(hasRecording ? "Watch" : "Open") @Model.Title">
+   <img src="@poster" alt="" width="960" height="540" decoding="async"/>
+   <span class="featured-badge">LATEST SERVICE</span>
+   <span class="featured-play"><church-icon name="play"/></span>
+  </a>
+  <div class="featured-copy">
+   <p class="eyebrow">CATCH UP ON SUNDAY</p>
+   <h2><a asp-area="" asp-controller="Services" asp-action="Details" asp-route-id="@Model.Id">@Model.Title</a></h2>
+   <p class="featured-meta">@Model.StartsAtUtc.AddHours(1).ToString("dd MMMM yyyy") WAT · @(Model.Speaker?.Name ?? "RCCG Jesus Covenant")</p>
+   @if (!string.IsNullOrWhiteSpace(Model.Description)) { <p class="featured-description">@Model.Description</p> }
+   <div class="featured-actions">
+    <a class="button" asp-area="" asp-controller="Services" asp-action="Details" asp-route-id="@Model.Id">@(hasRecording ? "Watch the service" : "Open the message")</a>
+    <a class="button secondary" href="@facebookLink" target="_blank" rel="noopener">@facebookLabel</a>
+    <a class="button secondary" href="@youtubeLink" target="_blank" rel="noopener">@youtubeLabel</a>
+   </div>
+   <p class="featured-note">Watch it here on the website, or open it on Facebook or YouTube where our service videos are shared.</p>
+  </div>
+ </div>
+</section>

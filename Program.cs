@@ -1,5 +1,6 @@
 using CovenantMedia.Data;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using System.Threading.RateLimiting;
 using WebPush;
@@ -13,12 +14,23 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 });
 builder.Services.AddAuthorization();
 builder.Services.AddMemoryCache();
+// Records the start-up migration result so /health can report it; see Infrastructure/SchemaStatus.cs.
+builder.Services.AddSingleton<CovenantMedia.Infrastructure.SchemaStatus>();
+// Brotli/Gzip for HTML, JSON and static assets. Compression over HTTPS is off by default.
+builder.Services.AddResponseCompression(o => { o.EnableForHttps = true; o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(new[] { "text/html" }); });
 builder.Services.AddSingleton<CovenantMedia.Services.GalleryStore>();
 builder.Services.AddSingleton<CovenantMedia.Services.PastoralMessageStore>();
+// Sermon audio uploaded from the service editor; see Services/RecordingAudioStore.cs.
+builder.Services.AddSingleton<CovenantMedia.Services.RecordingAudioStore>();
+// A full service recording is larger than the 30 MB multipart default, so raise both form and request limits.
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = CovenantMedia.Services.RecordingAudioStore.MaxBytes);
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = CovenantMedia.Services.RecordingAudioStore.UploadLimitBytes);
 builder.Services.AddScoped<CovenantMedia.Services.VisitorNotificationService>();
 builder.Services.Configure<CovenantMedia.Services.LivePushOptions>(builder.Configuration.GetSection(CovenantMedia.Services.LivePushOptions.SectionName));
 builder.Services.AddScoped<CovenantMedia.Services.LivePushNotificationService>();
 builder.Services.AddHttpClient<CovenantMedia.Services.MessageAssistant>(client => client.Timeout = TimeSpan.FromMinutes(5));
+// A short timeout: a mount that does not answer must not hold up the Listen page.
+builder.Services.AddHttpClient<CovenantMedia.Services.ChurchAudioProbe>(client => { client.Timeout = TimeSpan.FromSeconds(3); client.DefaultRequestHeaders.UserAgent.ParseAdd("CovenantMedia-LiveCheck/1.0"); });
 builder.Services.AddRateLimiter(o => {
  o.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit=5, Window=TimeSpan.FromMinutes(1), QueueLimit=0 }));
  o.AddPolicy("public-forms", context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit=5, Window=TimeSpan.FromMinutes(10), QueueLimit=0 }));
@@ -65,9 +77,31 @@ if (args.Contains("--migrate"))
 using (var scope = app.Services.CreateScope())
 {
  var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+ var schemaStatus = app.Services.GetRequiredService<CovenantMedia.Infrastructure.SchemaStatus>();
  if (await db.Database.CanConnectAsync())
  {
-  if (!await db.GalleryAlbums.AnyAsync())
+  // Apply pending migrations on start-up: shared hosting gives us no shell, so a deploy that adds a
+  // column has to bring the schema with it. A failure must not take the site down, so it is logged with
+  // the migrations that were still pending and the one-time legacy import below is skipped.
+  var schemaCurrent = false;
+  var pending = new List<string>();
+  try
+  {
+   pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
+   if (pending.Count > 0) await db.Database.MigrateAsync();
+   schemaCurrent = true;
+   schemaStatus.Applied(pending.Count);
+   if (pending.Count > 0) app.Logger.LogInformation("Applied {Count} database migration(s) on start-up: {Migrations}", pending.Count, string.Join(", ", pending));
+   else app.Logger.LogInformation("Database schema is current; no pending migrations.");
+  }
+  catch (Exception ex)
+  {
+   // A schema error must never stop the application: the pages that do not touch the new columns keep
+   // working, and both this Critical line and /health report exactly what did not apply.
+   schemaStatus.Failed(pending.Count);
+   app.Logger.LogCritical(ex, "Database migrations could not be applied; the site is serving on the existing schema. Pending: {Migrations}", string.Join(", ", pending));
+  }
+  if (schemaCurrent && !await db.GalleryAlbums.AnyAsync())
   {
    var legacyGallery = scope.ServiceProvider.GetRequiredService<CovenantMedia.Services.GalleryStore>();
    foreach (var album in await legacyGallery.All())
@@ -86,7 +120,7 @@ using (var scope = app.Services.CreateScope())
    }
    await db.SaveChangesAsync();
   }
-  if (!await db.PastoralMessages.AnyAsync())
+  if (schemaCurrent && !await db.PastoralMessages.AnyAsync())
   {
    var legacyMessages = scope.ServiceProvider.GetRequiredService<CovenantMedia.Services.PastoralMessageStore>();
    foreach (var message in await legacyMessages.All())
@@ -97,13 +131,59 @@ using (var scope = app.Services.CreateScope())
    await db.SaveChangesAsync();
   }
  }
+ else
+ {
+  // Wrong connection string or an unreachable database: skip migrations entirely and say so, rather than
+  // retrying on every request or stopping the process.
+  schemaStatus.Unreachable();
+  app.Logger.LogCritical("Database {Database} could not be reached at start-up, so migrations were skipped.", db.Database.GetDbConnection().Database);
+ }
 }
 if (!app.Environment.IsDevelopment()) { app.UseExceptionHandler("/Home/Error"); app.UseHsts(); app.UseHttpsRedirection(); }
+// Compression must come before static files so CSS, JS and the offline page are compressed too.
+app.UseResponseCompression();
+// Baseline security headers. No inline scripts or styles are allowed: the only inline script is the JSON-LD
+// data block (a non-executed data block) and the static offline page skips the policy below. media-src and
+// connect-src allow https: because the admin can point live audio/video at any HTTPS HLS or MP3/MP4 provider.
+const string ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; media-src 'self' blob: https:; connect-src 'self' https:; frame-src https://*.facebook.com https://*.youtube.com https://*.youtube-nocookie.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+app.Use(async (context, next) =>
+{
+ var headers = context.Response.Headers;
+ headers["X-Frame-Options"] = "SAMEORIGIN";
+ headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+ headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=(), payment=(), usb=()";
+ // /offline.html is a static page with no user input and keeps its inline style and script.
+ if (!string.Equals(context.Request.Path.Value, "/offline.html", StringComparison.OrdinalIgnoreCase)) headers["Content-Security-Policy"] = ContentSecurityPolicy;
+ await next();
+});
 app.UseStaticFiles();
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+// Anonymous readiness probe, polled by deploy.ps1 and by an uptime monitor. It deliberately exposes no
+// exception text, connection string or migration names: only whether the app answers, whether the database
+// is reachable and whether the schema is current. 200 = healthy, 503 = degraded (site up, schema not applied).
+app.MapGet("/health", async (MediaDbContext db, CovenantMedia.Infrastructure.SchemaStatus schema) =>
+{
+ var canReach = false;
+ try { canReach = await db.Database.CanConnectAsync(); } catch { canReach = false; }
+ var healthy = canReach && schema.IsCurrent == true;
+ return Results.Json(new
+ {
+  app = "ok",
+  database = canReach ? "ok" : "unreachable",
+  schema = !canReach ? "unknown" : schema.IsCurrent == true ? "current" : "error",
+  pendingMigrations = schema.PendingCount,
+  note = schema.Reason
+ }, statusCode: healthy ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+});
+// Serves uploaded sermon audio. Range processing keeps seeking inside the admin and public players working.
+app.MapGet("/recordings/{file}", (string file, CovenantMedia.Services.RecordingAudioStore recordings) =>
+{
+ var path = recordings.PathFor(CovenantMedia.Services.RecordingAudioStore.UrlPrefix + file);
+ return path is null || !File.Exists(path) ? Results.NotFound() : Results.File(path, "audio/mpeg", enableRangeProcessing: true);
+});
 app.MapControllerRoute("areas", "{area:exists}/{controller=Services}/{action=Index}/{id?}");
 app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
 app.Run();

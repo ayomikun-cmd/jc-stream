@@ -22,13 +22,15 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store) : C
     [HttpPost]
     public async Task<IActionResult> SavePhoto(GalleryPhotoDescriptionInput input)
     {
-        input.Caption = input.Caption?.Trim() ?? "";
-        input.AltText = input.AltText?.Trim() ?? "";
+        var caption = input.Caption?.Trim() ?? "";
+        var altText = input.AltText?.Trim() ?? "";
+        input.Caption = caption;
+        input.AltText = altText;
         var photo = await db.GalleryPhotos.Include(x => x.Album).SingleOrDefaultAsync(x => x.Id == input.Id);
         if (photo is null) return NotFound();
         if (!ModelState.IsValid) return View("EditPhoto", input);
-        photo.Caption = input.Caption;
-        photo.AltText = input.AltText;
+        photo.Caption = caption;
+        photo.AltText = altText;
         await db.SaveChangesAsync();
         TempData["Notice"] = "Photo description saved.";
         return RedirectToAction(nameof(Index));
@@ -124,6 +126,51 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store) : C
             throw;
         }
         TempData["Notice"] = newAlbum ? "Photos uploaded. This album is private until you publish it." : "Photos added to the album.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>
+    /// Brings back photos whose files are still in the gallery folder but whose database entries were lost
+    /// (for example after restoring a backup, moving the site, or replacing App_Data). Files are never moved.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> RecoverFromDisk()
+    {
+        Directory.CreateDirectory(store.DirectoryPath);
+        var referenced = (await db.GalleryPhotos.AsNoTracking().Where(p => !p.Seed).Select(p => p.File).ToListAsync())
+            .Select(name => Path.GetFileName(name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var files = Directory.EnumerateFiles(store.DirectoryPath)
+            .Where(file => Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png")
+            .Where(file => !referenced.Contains(Path.GetFileName(file)))
+            .OrderBy(System.IO.File.GetLastWriteTimeUtc)
+            .Take(100)
+            .ToList();
+        var stored = await db.GalleryPhotos.AsNoTracking().Where(p => !p.Seed).ToListAsync();
+        var missing = stored.Count(photo => !System.IO.File.Exists(store.PhotoPath(photo)));
+        if (files.Count == 0)
+        {
+            TempData["Notice"] = missing == 0
+                ? "No unreferenced photos were found. Uploaded photos live in App_Data/Gallery on the server, so restore that folder from a backup if it was replaced."
+                : $"No unreferenced files were found, and {missing} gallery entries have no file on disk. Restore App_Data/Gallery from a backup to bring them back.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var album = new GalleryAlbum
+        {
+            Title = "Recovered photos",
+            Description = "Photos found in the gallery folder and restored automatically.",
+            Date = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(-1), DateTimeKind.Utc),
+            Published = true
+        };
+        album.Slug = GallerySlug.Create(album.Title, album.Date, album.Id);
+        var sortOrder = 0;
+        foreach (var file in files)
+            album.Photos.Add(new GalleryPhoto { AlbumId = album.Id, File = Path.GetFileName(file), SortOrder = sortOrder++ });
+        album.CoverPhotoId = album.Photos[0].Id;
+        db.GalleryAlbums.Add(album);
+        await db.SaveChangesAsync();
+        TempData["Notice"] = $"Recovered {album.Photos.Count} photo(s) into a new published album, \"Recovered photos\"."
+            + (missing > 0 ? $" {missing} other gallery entries still have no file on disk." : "");
         return RedirectToAction(nameof(Index));
     }
 

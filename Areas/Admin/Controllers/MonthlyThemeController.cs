@@ -7,13 +7,13 @@ using Microsoft.EntityFrameworkCore;
 namespace CovenantMedia.Areas.Admin.Controllers;
 
 [Area("Admin"), Authorize]
-public sealed class MonthlyThemeController(MediaDbContext db) : Controller
+public sealed class MonthlyThemeController(MediaDbContext db, Microsoft.Extensions.Caching.Memory.IMemoryCache cache) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index()
     {
         var theme = await db.MonthlyThemes.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1)
-            ?? new MonthlyTheme { Id = 1, Theme = "Praising the God of All Flesh", ScriptureReferences = "Psalm 34:1–9" };
+            ?? new MonthlyTheme { Id = 1, Theme = "Before The Heaven Open", ScriptureReferences = "1 Kings 18:41-46" };
         return View(theme);
     }
 
@@ -38,6 +38,7 @@ public sealed class MonthlyThemeController(MediaDbContext db) : Controller
         theme.ScriptureReferences = input.ScriptureReferences;
         theme.UpdatedUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
+        cache.Remove("monthly-theme"); // the public pages cache the theme for a few minutes
         TempData["Notice"] = "Theme of the month updated.";
         return RedirectToAction(nameof(Index));
     }

@@ -1,8 +1,31 @@
-@model Service
-@{ ViewData["Title"] = Model.Title; ViewData["Description"] = $"Watch or listen to {Model.Title}, a message from RCCG Jesus Covenant in Bodija, Ibadan."; var youtube = RecordingLinks.YouTubeEmbedUrl(Model.VideoRecordingUrl); }
+﻿@model Service
+@{ if (!string.IsNullOrWhiteSpace(Model.ThumbnailUrl)) ViewData["OgImage"] = Model.ThumbnailUrl; ViewData["Title"] = Model.Title; ViewData["Description"] = $"Watch or listen to {Model.Title}, a message from RCCG Jesus Covenant in Bodija, Ibadan."; var youtube = RecordingLinks.YouTubeEmbedUrl(Model.VideoRecordingUrl); }
 <section class="page-head"><a asp-action="Index">← Service archive</a><p class="eyebrow">@Model.StartsAtUtc.AddHours(1).ToString("dd MMMM yyyy") WAT · @(Model.Speaker?.Name ?? "RCCG Jesus Covenant")</p><h1>@Model.Title</h1>@if (!string.IsNullOrWhiteSpace(Model.Scripture)) { <p>@Model.Scripture</p> }</section>
 <section class="section playback"><div>
- @if (!string.IsNullOrWhiteSpace(Model.VideoRecordingUrl))
+ @{
+  // A recording can exist on both platforms. With both links set the page offers the same switch the live
+  // page uses; the older single VideoRecordingUrl (or a direct MP4/HLS file) still renders when they are not.
+  var facebookRecording = RecordingLinks.IsFacebook(Model.FacebookRecordingUrl) ? Model.FacebookRecordingUrl : null;
+  var youtubeRecordingEmbed = RecordingLinks.YouTubeEmbedUrl(Model.YouTubeRecordingUrl);
+  var facebookRecordingEmbed = facebookRecording is null ? null : $"https://www.facebook.com/plugins/video.php?href={Uri.EscapeDataString(facebookRecording)}&show_text=false&width=1280";
+ }
+ @if (youtubeRecordingEmbed is not null && facebookRecordingEmbed is not null)
+ {
+  <div class="live-source-switch" role="tablist" aria-label="Choose a recording source"><button type="button" role="tab" aria-selected="true" data-live-source="youtube">YouTube</button><button type="button" role="tab" aria-selected="false" data-live-source="facebook">Facebook</button></div>
+  <div data-live-source-panel="youtube"><div class="responsive-embed"><iframe src="@youtubeRecordingEmbed" title="@Model.Title — message video on YouTube" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div></div>
+  <div data-live-source-panel="facebook" hidden><div class="facebook-live-player"><iframe data-src="@facebookRecordingEmbed" title="@Model.Title — message video on Facebook" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div></div>
+  <p class="subtle">If a player does not load, <a href="@facebookRecording" target="_blank" rel="noopener">watch on Facebook</a> or <a href="@Model.YouTubeRecordingUrl" target="_blank" rel="noopener">watch on YouTube</a>.</p>
+ }
+ else if (youtubeRecordingEmbed is not null)
+ {
+  <div class="responsive-embed"><iframe src="@youtubeRecordingEmbed" title="@Model.Title — message video on YouTube" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+ }
+ else if (facebookRecordingEmbed is not null)
+ {
+  <div class="facebook-live-player"><iframe src="@facebookRecordingEmbed" title="@Model.Title — message video on Facebook" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+  <p class="subtle">If the recording does not play here, <a href="@facebookRecording" target="_blank" rel="noopener">watch the service on Facebook</a>.</p>
+ }
+ else if (!string.IsNullOrWhiteSpace(Model.VideoRecordingUrl))
  {
   @if (RecordingLinks.IsFacebook(Model.VideoRecordingUrl))
   { <div class="facebook-live-player"><iframe src="@($"https://www.facebook.com/plugins/video.php?href={Uri.EscapeDataString(Model.VideoRecordingUrl!)}&show_text=false&width=1280")" title="@Model.Title — service recording" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><p class="subtle">If the recording does not play here, <a href="@Model.VideoRecordingUrl" target="_blank" rel="noopener">watch the service on Facebook</a>.</p> }

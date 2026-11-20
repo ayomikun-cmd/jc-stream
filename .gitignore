@@ -1,47 +1,31 @@
+# ── build output and local IDE state ─────────────────────────────────────────
 bin/
 obj/
-.vs/
-*.user
-*.log
-appsettings.Local.json
-
-# Build and editor output
-**/bin/
-**/obj/
-.vs/
-.vscode/
-.idea/
-node_modules/
 publish/
-/dist/
-__pycache__/
+.vs/
 *.user
 *.suo
 *.log
-*.dll
-*.exe
-*.pdb
-# Credentials and machine-specific settings
-.env
-.env.*
-!.env.example
-appsettings.Production.json
-appsettings.*.local.json
-*.pfx
-*.p12
-*.pem
-*.key
-# Runtime data and archives
-**/App_Data/
-**/uploads/
-*.db
-*.sqlite
-*.sqlite3
-*.mdf
-*.ldf
-*.bak
+appsettings.Local.json
+
+# ── credentials: never committed ────────────────────────────────────────────
+host-credentials.ps1
+
+# ── unpacked update packages and their archives ─────────────────────────────
+# These are build output copied into dated distribution folders, not source.
+JC-Stream-*/
+JC-Media */
 *.zip
-.DS_Store
-Thumbs.db
+*.7z
+*.rar
 
+# ── local tooling binaries (ffmpeg / ffprobe, ~200 MB) ──────────────────────
+.tools/
 
+# ── sermon audio: large media, uploaded to the host separately ──────────────
+App_Data/recordings/
+
+# ── stray local artefacts ───────────────────────────────────────────────────
+/CovenantMedia.dll
+/CovenantMedia.pdb
+/cd

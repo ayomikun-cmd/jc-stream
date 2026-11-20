@@ -8,6 +8,8 @@ namespace CovenantMedia.Controllers;
 public class GalleryController(MediaDbContext db, GalleryStore store) : Controller
 {
  private const string ChurchAlbumId = "our-church";
+ // The seed album is unpublished; the public "our-church" URL belongs to the imported album.
+ private const string ChurchAlbumSlug = "our-church-seed";
  private static readonly (string Id, string File, string Caption, string Alt)[] ChurchPhotos =
  [
   ("church-entrance", "church-entrance-2026.jpg", "The entrance to Jesus Covenant.", "The entrance gate and church sign at RCCG Jesus Covenant."),
@@ -24,7 +26,7 @@ public class GalleryController(MediaDbContext db, GalleryStore store) : Controll
  {
   Id = ChurchAlbumId,
   Title = "Our Church",
-  Slug = ChurchAlbumId,
+  Slug = ChurchAlbumSlug,
   Description = "A look around RCCG Jesus Covenant, The Hall of Miracles, in Bodija, Ibadan—from the entrance and church signage to the building and grounds.",
   CoverPhotoId = "church-building",
   Date = new DateTime(2026, 10, 12),

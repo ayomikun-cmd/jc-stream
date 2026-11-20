@@ -307,9 +307,9 @@ namespace CovenantMedia.Migrations
                         new
                         {
                             Id = 1,
-                            ScriptureReferences = "Psalm 34:1–9",
-                            Theme = "Praising the God of All Flesh",
-                            UpdatedUtc = new DateTime(2026, 10, 9, 0, 0, 0, 0, DateTimeKind.Utc)
+                            ScriptureReferences = "1 Kings 18:41-46",
+                            Theme = "Before The Heaven Open",
+                            UpdatedUtc = new DateTime(2026, 11, 19, 0, 0, 0, 0, DateTimeKind.Utc)
                         });
                 });
 
@@ -476,6 +476,14 @@ namespace CovenantMedia.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
 
+                    b.Property<string>("FacebookLiveUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("FacebookRecordingUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
                     b.Property<bool>("IsLive")
                         .HasColumnType("bit");
 
@@ -483,10 +491,6 @@ namespace CovenantMedia.Migrations
                         .HasColumnType("bit");
 
                     b.Property<string>("LiveAudioUrl")
-                        .HasMaxLength(2048)
-                        .HasColumnType("nvarchar(2048)");
-
-                    b.Property<string>("LiveVideoUrl")
                         .HasMaxLength(2048)
                         .HasColumnType("nvarchar(2048)");
 
@@ -530,6 +534,14 @@ namespace CovenantMedia.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("nvarchar(2048)");
 
+                    b.Property<string>("YouTubeLiveUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("YouTubeRecordingUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("IsLive")
@@ -543,6 +555,26 @@ namespace CovenantMedia.Migrations
                     b.HasIndex("IsPublished", "StartsAtUtc");
 
                     b.ToTable("Services");
+                });
+
+            modelBuilder.Entity("CovenantMedia.Models.SiteSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ChurchLiveAudioUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SiteSettings");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1
+                        });
                 });
 
             modelBuilder.Entity("CovenantMedia.Models.Speaker", b =>

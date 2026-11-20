@@ -5,7 +5,9 @@
     // Run before styles load to avoid flashing the light theme on navigation.
     let theme = 'light';
     try {
-        if (localStorage.getItem(key) === 'dark') theme = 'dark';
+        const saved = localStorage.getItem(key);
+        if (saved === 'dark' || saved === 'light') theme = saved;
+        else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) theme = 'dark';
     } catch { /* The toggle still works when browser storage is unavailable. */ }
     root.dataset.theme = theme;
 

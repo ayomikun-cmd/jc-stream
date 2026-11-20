@@ -11,5 +11,5 @@
   <p class="subtle">The message is saved as a draft unless you select Publish. Posted dates are shown on the public page.</p>
   <button class="button">Save message</button>
  </form>
- @if(!string.IsNullOrEmpty(Model.Id)){<form asp-action="Delete" method="post" class="delete-message-form"><input type="hidden" name="id" value="@Model.Id"/><button class="text-button" onclick="return confirm('Remove this short message?')">Delete message</button></form>}
+ @if(!string.IsNullOrEmpty(Model.Id)){<form asp-action="Delete" method="post" class="delete-message-form" data-confirm="Remove this short message?"><input type="hidden" name="id" value="@Model.Id"/><button class="text-button">Delete message</button></form>}
 </section>

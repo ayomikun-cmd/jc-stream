@@ -12,9 +12,8 @@
    {
     <a class="gallery-album-card" asp-controller="Gallery" asp-action="Album" asp-route-slug="@album.Slug">
      <div class="gallery-album-cover"><img src="@Url.Action("Photo","Gallery",new{id=album.CoverPhotoId})" alt="" loading="lazy"/><span>@album.PhotoCount @(album.PhotoCount==1?"photo":"photos")</span></div>
-     <div class="gallery-album-card-body"><h2>@album.Title</h2><p class="gallery-album-date">@album.Date.AddHours(1).ToString("d MMMM yyyy",CultureInfo.InvariantCulture)</p>
-      @if(!string.IsNullOrWhiteSpace(album.Description)){<p class="gallery-album-summary">@album.Description</p>}
-      <span class="gallery-album-open">View album →</span>
+     <div class="gallery-album-card-body"><h2>@album.Title</h2><time class="gallery-album-date" datetime="@album.Date.AddHours(1).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)">@album.Date.AddHours(1).ToString("d MMMM yyyy",CultureInfo.InvariantCulture)</time>
+       <span class="gallery-album-open">View album <church-icon name="arrow-right"/></span>
      </div>
     </a>
    }

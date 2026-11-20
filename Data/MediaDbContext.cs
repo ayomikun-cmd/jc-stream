@@ -19,6 +19,7 @@ public class MediaDbContext(DbContextOptions<MediaDbContext> options) : DbContex
  public DbSet<PastoralMessage> PastoralMessages => Set<PastoralMessage>();
  public DbSet<PushSubscriptionRecord> PushSubscriptions => Set<PushSubscriptionRecord>();
  public DbSet<MonthlyTheme> MonthlyThemes => Set<MonthlyTheme>();
+ public DbSet<SiteSetting> SiteSettings => Set<SiteSetting>();
  protected override void OnModelCreating(ModelBuilder b)
  {
   b.Entity<Service>().HasOne(x => x.Speaker).WithMany(x => x.Services).HasForeignKey(x => x.SpeakerId).OnDelete(DeleteBehavior.SetNull);
@@ -37,7 +38,10 @@ public class MediaDbContext(DbContextOptions<MediaDbContext> options) : DbContex
   b.Entity<BulletinSubscriber>().HasIndex(x => x.Email).IsUnique();
   b.Entity<Testimony>().HasIndex(x => new { x.IsApproved, x.CreatedUtc });
   b.Entity<PastoralMessage>().HasIndex(x => new { x.IsPublished, x.PostedAtUtc });
-  b.Entity<MonthlyTheme>().HasData(new MonthlyTheme { Id = 1, Theme = "Praising the God of All Flesh", ScriptureReferences = "Psalm 34:1–9", UpdatedUtc = new DateTime(2026, 10, 9, 0, 0, 0, DateTimeKind.Utc) });
+  // One settings row, always Id 1: no identity column, and seeded so the admin form always has a row to edit.
+  b.Entity<SiteSetting>().Property(x => x.Id).ValueGeneratedNever();
+  b.Entity<SiteSetting>().HasData(new SiteSetting { Id = 1 });
+     b.Entity<MonthlyTheme>().HasData(new MonthlyTheme { Id = 1, Theme = "Before The Heaven Open", ScriptureReferences = "1 Kings 18:41-46", UpdatedUtc = new DateTime(2026, 11, 19, 0, 0, 0, DateTimeKind.Utc) });
   // Index a fixed-size SHA-256 hash: push URLs can exceed SQL Server's index-key limit.
   b.Entity<PushSubscriptionRecord>().HasIndex(x => x.EndpointHash).IsUnique();
  }

@@ -1,0 +1,38 @@
+<section class="section quick-actions" aria-label="Quick actions">
+ <div class="quick-action-grid">
+  <a class="quick-action" asp-controller="Live" asp-action="Watch" data-reveal>
+   <span class="quick-action-icon"><church-icon name="play"/></span>
+   <strong>Watch live</strong>
+   <span>Services as they happen, or catch up later.</span>
+   <church-icon name="arrow-up-right"/>
+  </a>
+  <a class="quick-action" href="#service-times" data-reveal>
+   <span class="quick-action-icon"><church-icon name="map-pin"/></span>
+   <strong>Plan a visit</strong>
+   <span>Service times and directions to Bodija.</span>
+   <church-icon name="arrow-up-right"/>
+  </a>
+  <a class="quick-action" asp-controller="Home" asp-action="Give" data-reveal>
+   <span class="quick-action-icon"><church-icon name="heart-handshake"/></span>
+   <strong>Give</strong>
+   <span>Tithe, offering and church projects.</span>
+   <church-icon name="arrow-up-right"/>
+  </a>
+  <a class="quick-action" asp-controller="Connect" asp-action="Prayer" data-reveal>
+   <span class="quick-action-icon"><church-icon name="message-circle"/></span>
+   <strong>Prayer</strong>
+   <span>Send a request to our prayer team.</span>
+   <church-icon name="arrow-up-right"/>
+  </a>
+ </div>
+
+ <a class="devotional-card" href="https://www.eopenheavens.com/" target="_blank" rel="noopener" data-reveal>
+  <span class="devotional-icon"><church-icon name="book-open"/></span>
+  <div>
+   <p class="eyebrow">DAILY DEVOTIONAL · @DateTime.UtcNow.AddHours(1).ToString("dddd, d MMMM")</p>
+   <h3>Open Heavens</h3>
+   <p>A fresh word every morning from Pastor E.A. Adeboye, General Overseer of RCCG. Read today's devotional online, or take it with you in the app.</p>
+  </div>
+  <span class="text-link">Read today's devotional <church-icon name="arrow-up-right"/></span>
+ </a>
+</section>

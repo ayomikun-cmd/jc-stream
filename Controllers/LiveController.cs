@@ -7,7 +7,7 @@ using CovenantMedia.Services;
 using System.Security.Cryptography;
 using System.Text;
 namespace CovenantMedia.Controllers;
-public class LiveController(MediaDbContext db, IConfiguration configuration, LivePushNotificationService pushNotifications) : Controller
+public class LiveController(MediaDbContext db, IConfiguration configuration, LivePushNotificationService pushNotifications, ChurchAudioProbe audioProbe) : Controller
 {
  private void SetNextService() { var next=CovenantMedia.Services.UpcomingServiceScheduler.Next(DateTime.UtcNow); ViewBag.NextServiceUtc=new DateTimeOffset(next.StartsAtUtc,TimeSpan.Zero); ViewBag.NextServiceName=next.Name; }
  [HttpGet]
@@ -61,8 +61,24 @@ public class LiveController(MediaDbContext db, IConfiguration configuration, Liv
   return Ok(new { subscribed = false });
  }
  public async Task<IActionResult> Watch() { SetNextService(); var nowUtc=DateTime.UtcNow; var service=await db.Services.AsNoTracking().Include(x=>x.Speaker).SingleOrDefaultAsync(x=>x.IsPublished && x.IsLive && x.StartsAtUtc<=nowUtc && x.StartsAtUtc>=nowUtc.AddHours(-5)); await SetOfflineFallback(); return service?.AudioOnly==true ? RedirectToAction(nameof(Listen)) : View("Live",service); }
- public async Task<IActionResult> Listen(string? source) { SetNextService(); ViewBag.VideoAudio=source=="video"; ViewBag.Audio=true; ViewBag.DefaultAudioUrl=configuration["Streaming:LiveAudioUrl"]; await SetOfflineFallback(); var nowUtc=DateTime.UtcNow; return View("Live",await db.Services.AsNoTracking().Include(x=>x.Speaker).SingleOrDefaultAsync(x=>x.IsPublished && x.IsLive && x.StartsAtUtc<=nowUtc && x.StartsAtUtc>=nowUtc.AddHours(-5))); }
- private async Task SetOfflineFallback() { ViewBag.LatestRecording=await db.Services.AsNoTracking().Include(x=>x.Speaker).Include(x=>x.Series).Where(x=>x.IsPublished && !x.IsLive && (x.VideoRecordingUrl!=null || x.AudioRecordingUrl!=null || x.Description!=null)).OrderByDescending(x=>x.StartsAtUtc).Take(1).ToListAsync(); }
+ public async Task<IActionResult> Listen(string? source)
+ {
+  SetNextService(); ViewBag.VideoAudio = source == "video"; ViewBag.Audio = true; await SetOfflineFallback();
+  var nowUtc = DateTime.UtcNow;
+  var service = await db.Services.AsNoTracking().Include(x => x.Speaker)
+   .SingleOrDefaultAsync(x => x.IsPublished && x.IsLive && x.StartsAtUtc <= nowUtc && x.StartsAtUtc >= nowUtc.AddHours(-5));
+  var churchAudio = (await db.SiteSettings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == 1))?.ChurchLiveAudioUrl;
+  ViewBag.ChurchAudioUrl = churchAudio;
+  // The church-wide mount is only the fallback for a service without an audio URL of its own, so it is
+  // offered just when it answers; a service's own URL is used exactly as the media team set it.
+  if (string.IsNullOrWhiteSpace(service?.LiveAudioUrl) && churchAudio is not null &&
+      !await audioProbe.IsAnsweringAsync(churchAudio, HttpContext.RequestAborted))
+   ViewBag.ChurchAudioUrl = null;
+  return View("Live", service);
+ }
+ // Recorded services, newest first. Only services with a recording are offered as a replay here;
+ // everything published (recorded or not) still appears under Messages.
+ private async Task SetOfflineFallback() { ViewBag.LatestRecordings=await db.Services.AsNoTracking().Include(x=>x.Speaker).Include(x=>x.Series).Where(x=>x.IsPublished && !x.IsLive && (x.VideoRecordingUrl!=null || x.FacebookRecordingUrl!=null || x.YouTubeRecordingUrl!=null || x.AudioRecordingUrl!=null)).OrderByDescending(x=>x.StartsAtUtc).Take(3).ToListAsync(); }
 
  private static bool IsTrustedPushEndpoint(Uri endpoint)
  {

@@ -15,6 +15,18 @@ public sealed class RecordingVideoUrlAttribute : ValidationAttribute
  }
 }
 
+public sealed class FacebookVideoUrlAttribute : ValidationAttribute
+{
+ public FacebookVideoUrlAttribute() : base("Use a public Facebook video link (facebook.com or fb.watch).") { }
+ public override bool IsValid(object? value) => value is null || string.IsNullOrWhiteSpace(value.ToString()) || RecordingLinks.IsFacebook(value.ToString());
+}
+
+public sealed class YouTubeVideoUrlAttribute : ValidationAttribute
+{
+ public YouTubeVideoUrlAttribute() : base("Use a public YouTube video link (youtube.com or youtu.be).") { }
+ public override bool IsValid(object? value) => value is null || string.IsNullOrWhiteSpace(value.ToString()) || RecordingLinks.YouTubeEmbedUrl(value.ToString()) is not null;
+}
+
 public sealed class ThumbnailReferenceAttribute : ValidationAttribute
 {
  public ThumbnailReferenceAttribute() : base("Use an existing /images/ file or a secure HTTPS image URL.") { }
@@ -44,11 +56,17 @@ public class Service
  [StringLength(100000)] public string? Transcript { get; set; }
  public bool IsPublished { get; set; }
  public bool IsLive { get; set; }
- [HttpsUrl, StringLength(2048)] public string? LiveVideoUrl { get; set; }
+ [HttpsUrl, StringLength(2048)] public string? FacebookLiveUrl { get; set; }
+ [HttpsUrl, StringLength(2048)] public string? YouTubeLiveUrl { get; set; }
  [HttpsUrl, StringLength(2048)] public string? LiveAudioUrl { get; set; }
  [RecordingVideoUrl, StringLength(2048)] public string? VideoRecordingUrl { get; set; }
- [HttpsUrl, StringLength(2048)] public string? AudioRecordingUrl { get; set; }
+ // Per-platform recording links. When both are filled the message page shows a YouTube/Facebook switch,
+ // exactly like the live page; VideoRecordingUrl stays for direct MP4/HLS files and older single links.
+ [FacebookVideoUrl, StringLength(2048)] public string? FacebookRecordingUrl { get; set; }
+ [YouTubeVideoUrl, StringLength(2048)] public string? YouTubeRecordingUrl { get; set; }
+ [AudioRecordingUrl, StringLength(2048)] public string? AudioRecordingUrl { get; set; }
  [ThumbnailReference, StringLength(2048)] public string? ThumbnailUrl { get; set; }
+ public bool HasRecording => !string.IsNullOrWhiteSpace(VideoRecordingUrl) || !string.IsNullOrWhiteSpace(FacebookRecordingUrl) || !string.IsNullOrWhiteSpace(YouTubeRecordingUrl);
  [Timestamp] public byte[] RowVersion { get; set; } = [];
 }
 public class Speaker
@@ -65,6 +83,21 @@ public class Series
  [StringLength(2000)] public string? Description { get; set; }
  public ICollection<Service> Services { get; set; } = [];
 }
+// The audio field accepts an external HTTPS link or a file this site stores itself (/recordings/...), which is
+// what the upload control on the service editor fills in.
+public sealed class AudioRecordingUrlAttribute : ValidationAttribute
+{
+ public AudioRecordingUrlAttribute() : base("Use an HTTPS audio URL, or upload an MP3 with the control below.") { }
+ public override bool IsValid(object? value)
+ {
+  if (value is null || string.IsNullOrWhiteSpace(value.ToString())) return true;
+  var text = value.ToString()!.Trim();
+  if (text.StartsWith(CovenantMedia.Services.RecordingAudioStore.UrlPrefix, StringComparison.Ordinal))
+   return !text.Contains("..", StringComparison.Ordinal) && Path.GetExtension(text).Equals(".mp3", StringComparison.OrdinalIgnoreCase);
+  return new HttpsUrlAttribute().IsValid(text);
+ }
+}
+
 public sealed class HttpsUrlAttribute : ValidationAttribute
 {
  public HttpsUrlAttribute() : base("Enter a full HTTPS URL, or leave blank.") {}

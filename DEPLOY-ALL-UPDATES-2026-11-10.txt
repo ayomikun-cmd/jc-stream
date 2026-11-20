@@ -1,0 +1,167 @@
+JC Stream — All updates (10 November 2026)
+
+This package is built from the current site source in the Desktop JC Stream folder. It is cumulative: it carries everything from the 5 November performance/security build as well as the newer social, email and admin changes.
+
+What is inside
+- CovenantMedia.dll — the new build. Includes the admin "Go live now" shortcut, the two-email footer and homepage contact list, the social links, plus the 5 November work: response compression (Brotli/Gzip), the four security headers, and the 60-second cache on the monthly-theme lookup.
+- wwwroot — the full web folder, with the new social app icons, the new stylesheet that styles them, and the .webp images.
+
+Social pages
+- Instagram: https://www.instagram.com/jesuscovenant_28/
+- YouTube: https://www.youtube.com/@rccgjesuscovenant_28
+- Facebook: https://www.facebook.com/RCCGJCIbadan (unchanged, now shown as an icon too)
+The tracking parts of the shared links (utm_source, obrf, si) were removed on purpose. Icons are the app-style images in wwwroot/images: instagram-app.svg, youtube-app.svg, facebook-app.svg. They appear as icon-only links in the blue top bar, in the footer, and with labels under "Follow us" on the homepage.
+
+Email addresses
+- rccgjesuscovenant@yahoo.com (primary)
+- rccgjesuscovenantibadan@gmail.com (secondary)
+Both are linked in the footer and in the homepage "Send an email" cards, and both are listed in the search-engine structured data for the church. Web-push notifications still use the yahoo address as their contact.
+
+Light theme
+- In light mode the blue top bar and the homepage hero no longer stay dark. The top bar is now a pale blue strip with dark text, and the hero is a light panel with dark navy text, a blue accent and the church photo fading in on the right.
+- The "Theme of the month" strip under the header also turns pale blue with dark text instead of navy, and the photo backgrounds behind the hero and the church-story picture use a light tone while the images load.
+- The rest of the page follows the same treatment. The "See you at church" band above the footer and the offline player on the Watch and Listen pages were navy panels with pale text; in light mode they are now pale panels with dark text, light dividers, white countdown card and a bordered white button.
+- The small photo caption on the hero ("RCCG Jesus Covenant / Worship. Word. Fellowship.") sits on the photograph, so it now has a translucent white plate behind it and stays readable on any photo.
+- Dark mode is unchanged: navy top bar, dark hero, navy "See you at church" band and player, white text. Every light rule is scoped with :root:not([data-theme=dark]).
+- The "Plan your visit", "Listen live" and directions links on the light hero were given proper borders so they stay visible on the pale panel.
+- The stylesheet that carries this is wwwroot/css/site-additions.css; no markup changed for it.
+
+Going live in the admin
+- Admin > Manage services now has a "Go live now" button at the top, next to the ● LIVE NOW / ● OFFLINE status line, so it no longer has to be found in the table.
+- It offers the service closest to now that started within the last 5 hours (or the next one coming up) and names it next to the button.
+- When a service is already live the same place shows "End live" instead, and the per-row buttons still work as before.
+
+Church crest (logo)
+- The crest was a square JPEG with a wide white margin, so in the header it read as a small white block pasted beside the name. It is now a tightly cropped circular mark, wwwroot/images/rccg-logo-circle.png (transparent corners, sharpened), used in the header and the footer. The original rccg-logo.jpg is unchanged and still used for the app icon, the apple touch icon and the search-engine logo.
+- The mark is sized against the brand lettering at every breakpoint: 60px in the desktop header, 54px under 1100px, 48px under 800px, 44px under 600px, 38px under 400px, and 38px in the footer so it matches the two footer lines instead of towering over them.
+
+Admin screens (walked through locally)
+- Testimonies review: approving, un-approving and deleting a testimony used to send you to the public Testimonies page because the public route took over the redirect. All three now return to Admin > Testimonies.
+- Delete buttons: the Gallery "Delete photo" (and any other red delete button outside the visitors table) was rendering as an ordinary blue button. Danger buttons are now red, with a darker red on hover.
+- Gallery photo text: the caption and the screen-reader description are both labelled optional, but saving with either box empty silently refused to save the photo. Both now save as expected, and an empty field is stored as blank.
+- Also checked with no errors: uploading a photo (album created private, file written, publish/unpublish, photo delete), the service editor (save, validation on a missing date, creating a draft service) and the message assistant notice when no OpenAI key is configured.
+
+Design refresh (light and dark)
+- A new stylesheet, wwwroot/css/refresh.css, loads after the existing ones and carries the refresh: the site's own DM Sans web font is now used for body text (Outfit stays on headings), a calmer page tone, stronger text contrast, 18px cards with a hover lift, consistent 12px buttons, and a sticky header with a soft blur on desktop.
+- Light mode: the hero, the theme-of-the-month strip and the page headers use soft gradients instead of flat colour blocks; the offline player on Watch/Listen is a pale stage card with a blue call to action; the next-service countdown is a stat card.
+- Dark mode: the theme-of-the-month strip is no longer a saturated blue block; cards, page headers and the "See you at church" band sit on layered navy surfaces with soft borders, photos are dimmed slightly, and buttons, inputs and nav states use the brighter dark-mode accent.
+- Gallery albums use a uniform photo grid instead of the old multi-column masonry. The columns left large empty
+  holes and lazy-loaded photos in the later columns could stay blank, which looked like missing pictures. Every
+  photo now sits in the same 4:3 tile (cropped from the upper-centre so faces stay in frame) and still opens full
+  size in the viewer.
+- Album pages got the same treatment: a centred header with an "All albums" link, the date and photo count as
+  chips, the album description underneath, a denser photo grid, and each photo caption shown under its tile
+  (the viewer still shows the full caption as you page through).
+- The "How can we help?" options on the home page and the New Here page are now checkbox tiles (border, hover, filled state) instead of stretched grey bars, with a custom 20px checkbox.
+
+Watch page: website or Facebook/YouTube
+- The live player now sits under a clear "You're watching on this page" row that offers "Watch on YouTube" and/or "Watch on Facebook" for the same broadcast, plus a link to the recorded services.
+- When nothing is live, the offline panel offers the same choice: Facebook, YouTube and recorded services.
+- The home page broadcast bar shows the platform link beside "Watch here" while a service is live.
+
+Recordings land under Messages
+- Ending a live service in Admin > Manage services now copies the broadcast link into the service's recording fields when no recording is set, so the service keeps playing under Messages and on the Watch page. Recording fields you set by hand are never overwritten.
+- The Watch page lists the three most recent recorded services under "Recently recorded" instead of one, and each card opens its message page.
+
+App icon and favicon
+- New icons made from the official RCCG crest (the green "The Redeemed Christian Church of God" ring around the
+  white dove on navy): images/icon-192.png, icon-512.png, icon-maskable-512.png (padded for Android's maskable safe zone), apple-touch-icon.png and favicon.ico, all on the church navy.
+- Hero: the light-mode white scrim was covering almost the whole photo, which read as a blur over the slideshow;
+  it now clears by about 70% so the church photo stays sharp. The "RCCG JESUS COVENANT / Worship. Word.
+  Fellowship." caption uses the same dark glass plate in both themes instead of a white card.
+- Home page extras: the hero intro cycles worship / pray / grow / fellowship, "Plan your visit" is a tabbed
+  schedule with a live "next service" badge, the New Here block has a three-step accordion beside the form,
+  a pulsing dot appears beside "Watch Live" while a broadcast is on, live platform links open an in-page
+  Facebook/YouTube player modal, and phones get a sticky WhatsApp / Directions / Live bar.
+- Admin > Gallery now has "Recover photos from the gallery folder": if App_Data/Gallery still holds uploaded
+  photos whose database rows were lost, it puts them back into a new published album.
+- The header and footer logo is now that same flat crest (images/rccg-logo-circle.png, 512px, cropped to the disc
+  with transparent corners) in place of the older glossy pin-style artwork, and the structured-data image points at it.
+- manifest.webmanifest now points at those icons (any + maskable) with navy background and theme colours; the page links the .ico, a 192px PNG and the apple touch icon; web-push notifications use the 192px icon.
+
+Admin screens checked (this build)
+- Visitors inbox: a real public submission appears in the inbox, New → Contacted works, delete works, all redirects land back in the admin.
+- Testimonies: a submission stays hidden until approved, approving publishes it on the public page, un-approving hides it, delete removes it, and the admin stays in the admin area.
+- Gallery: multipart upload creates a private album with the file on disk, photo text saves with an empty screen-reader description, publishing shows the album publicly, and deleting the photo removes both row and file.
+- Service editor: the edit page loads, saving without a date shows "Choose the service date and time." instead of an error, and a draft service can be created and lists correctly.
+- All admin screens return 200 and the server log records no errors for any of it.
+
+Deploy
+1. Back up the live CovenantMedia.dll and the whole wwwroot folder.
+2. Upload this ZIP to the website root (/site1) in SmarterASP File Manager.
+3. Extract into /site1 and allow files to be overwritten. Keep CovenantMedia.dll at the website root and preserve the wwwroot paths — do not extract into /site1/wwwroot.
+4. Restart the application or recycle the app pool so the new DLL is loaded.
+5. No schema change and no migration step. The only database work is the album URL rename at the end of this file.
+
+Check after deploying
+- Hard-refresh the homepage (Ctrl+F5). The blue top bar should show three small app icons; the footer shows them again under the email addresses; the "Follow us" section shows them with labels.
+- Click each icon: Instagram, YouTube and Facebook should open the church pages in a new tab.
+- The footer and the two homepage email cards should show both addresses, and each opens your mail app.
+- With the theme set to light (the toggle in the header, or your phone in light mode), the top bar should be pale blue with dark text and the homepage hero a light panel with dark text. Switch to dark mode and both go back to navy.
+- Admin > Manage services: the "Go live now" button appears at the top with the next service name. Test it only if you intend to broadcast, because it marks the service live and alerts subscribers.
+- DevTools > Network > any request > Response Headers should still show content-security-policy, x-frame-options: SAMEORIGIN, referrer-policy and permissions-policy, with content-encoding: br on the page and the CSS.
+- DevTools > Console should show no "Refused to ..." messages, and no 404s for the icon files. If a "Refused to ..." appears it names the blocked source; loosen that single rule in Program.cs rather than removing the policy.
+- Watch Live still plays, and Admin > Short messages > Delete still asks "Remove this short message?".
+- The church crest in the header and footer should be a clean circle with no white square corners, noticeably crisper beside "JESUS COVENANT" than before, and it should still look right on a phone.
+- Admin > Gallery > Edit photo: leave the caption or the screen-reader description empty and save; the page should return to the gallery and keep your text.
+- Dark mode should now read as layered navy panels rather than flat black, and the theme-of-the-month strip should be a deep panel, not a bright blue band.
+- Gallery albums should show every photo in even rows with no empty gaps or blank tiles.
+- Each album page should show the date and photo count chips under the title and captions under the photos.
+- On the home page the hero photo should look crisp (not washed out), and the hero caption should be a dark plate.
+- If the live gallery lost uploaded photos, open Admin > Gallery and press "Recover photos from the gallery folder".
+- Watch Live should show "Watch on YouTube" or "Watch on Facebook" beside the embedded player while a service is live, and the home page broadcast bar shows the same link.
+- End a live service in Admin > Manage services; the service should then appear under Messages with the broadcast as its recording.
+- The home-screen icon (add the app again if it was already installed) and the browser tab icon should show the RCCG crest on navy.
+
+Rollback
+Restore the backed-up CovenantMedia.dll and wwwroot folder, then restart. The new image and icon files are additions and can stay.
+
+------------------------------------------------------------
+Added 13 November 2026 (same package, rebuilt)
+
+- Headings use Source Serif 4 at weight 600, self-hosted as wwwroot/fonts/source-serif-4-latin.woff2 and
+  registered in css/fonts.css. Navigation, body and buttons stay Outfit / DM Sans.
+- Home page: quick-action cards under the hero, an Open Heavens devotional card, and a six-step
+  "give your life to Christ" section in which each step opens its scripture. All of it honours
+  prefers-reduced-motion.
+- Hero: the blur over the slideshow is gone, and the "RCCG JESUS COVENANT / Worship. Word. Fellowship."
+  caption now sits on the photo as white text with a shadow, in both themes.
+- Gallery index cards share the site card finish (hover lift, cover zoom, date chip, icon arrow) and the
+  focus ring matches the rest of the site. Album descriptions no longer repeat the archive note.
+- Admin sign-in: the password reveal button works, and there is a "Back to the website" button.
+
+Album URLs (database only)
+The two imported albums now use /Gallery/Album/our-church and /Gallery/Album/first-sunday-of-2026. The
+unpublished sample albums were renamed to our-church-seed and first-sunday-of-2026-seed to free those
+names. Run this once on the live database after uploading:
+
+UPDATE GalleryAlbums SET Slug='our-church-seed' WHERE Id='our-church' AND Published=0;
+UPDATE GalleryAlbums SET Slug='first-sunday-of-2026-seed' WHERE Id='first-sunday-2026' AND Published=0;
+UPDATE GalleryAlbums SET Slug='our-church' WHERE Id='our-church-live' AND Published=1;
+UPDATE GalleryAlbums SET Slug='first-sunday-of-2026' WHERE Id='first-sunday-of-2026-202' AND Published=1;
+
+Not in the package
+- The local heading-comparison page (wwwroot/demo) and its Fraunces comparison font. The serif in use is
+  source-serif-4-latin.woff2, and it is included.
+- Library source maps (*.map). They are only fetched when a browser's dev tools are open, so leaving them
+  out costs nothing for visitors.
+
+------------------------------------------------------------
+Added 14 November 2026 (same package, rebuilt)
+
+- Header: at 1440px the single row overflowed by 63px and "Get in touch" was clipped. Between 901px
+  and 1650px the header now uses tighter spacing (side padding, gaps, nav padding, crest size); between
+  901px and 1240px the nav drops onto its own centred line and the contact link stays on the first row.
+  No navigation item is hidden at any width above 900px.
+- Hero: the rotating word (worship / pray / grow / fellowship) is larger, clamp(36px, 3.6vw, 46px) up
+  from clamp(30px, 3vw, 38px), with a slightly tighter letter-spacing and line-height.
+- New life section: the line "New life starts by agreeing with God about sin - that Jesus is Lord, and
+  that we cannot save ourselves" under step 01 was removed. The scripture and the other five steps are
+  unchanged.
+- Header, tablets and small laptops: the spacing rules now start at 801px instead of 901px, and the
+  nav gets its own line from 701px up to 1240px. Between 801px and 900px the page used to scroll
+  sideways by 438px; between 701px and 800px it scrolled by 50px. Both bands now wrap the nav and the
+  Install app button onto a second line instead of pushing anything past the right edge. Below 701px the
+  menu button still takes over.
+- Removed a dead rule: .salvation-section .section-heading p could only ever match the eyebrow, never a
+  real paragraph, so the New life section no longer carries that leftover styling.

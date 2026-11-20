@@ -27,7 +27,9 @@ public sealed class TestimoniesController(MediaDbContext db) : Controller
         item.IsApproved = approved;
         await db.SaveChangesAsync();
         TempData["Notice"] = approved ? "Testimony approved and published." : "Testimony removed from the public page.";
-        return RedirectToAction(nameof(Index));
+        // The public testimonies controller has an attribute route ([Route("Testimonies")]) that wins URL
+        // generation for "Index", so the area has to be stated explicitly to stay in the admin screens.
+        return RedirectToAction(nameof(Index), new { area = "Admin" });
     }
 
     [HttpPost]
@@ -38,6 +40,6 @@ public sealed class TestimoniesController(MediaDbContext db) : Controller
         db.Testimonies.Remove(item);
         await db.SaveChangesAsync();
         TempData["Notice"] = "Testimony deleted.";
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(nameof(Index), new { area = "Admin" });
     }
 }
