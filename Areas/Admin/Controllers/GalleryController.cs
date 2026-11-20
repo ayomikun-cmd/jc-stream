@@ -10,6 +10,11 @@ namespace CovenantMedia.Areas.Admin.Controllers;
 [Area("Admin"), Authorize]
 public sealed class GalleryController(MediaDbContext db, GalleryStore store) : Controller
 {
+    // Photos are uploaded one at a time by wwwroot/js/gallery-upload.js, which is what lets the page show a
+    // progress bar and accept a whole event's photos. Upload stays as the no-JavaScript fallback.
+    public const long MaxPhotoBytes = 25_000_000;
+    public const int MaxPhotosPerAlbum = 100;
+
     public async Task<IActionResult> Index() => View(await db.GalleryAlbums.AsNoTracking().Include(x => x.Photos).OrderByDescending(x => x.Date).ToListAsync());
 
     [HttpGet]
@@ -71,37 +76,66 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store) : C
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>No-JavaScript fallback: one request carrying up to ten photos.</summary>
     [HttpPost, RequestSizeLimit(85_000_000), RequestFormLimits(MultipartBodyLengthLimit = 85_000_000)]
-    public async Task<IActionResult> Upload(string? albumId, string title, DateTime date, string? description, List<IFormFile> photos)
+    public async Task<IActionResult> Upload(string? albumId, string? title, DateTime date, string? description, List<IFormFile> photos)
     {
-        title = title?.Trim() ?? "";
+        var result = await SavePhotos(albumId, title, date, description, photos, 10);
+        TempData["Notice"] = result.Error ?? (result.CreatedAlbum
+            ? "Photos uploaded. This album is private until you publish it."
+            : "Photos added to the album.");
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>
+    /// One photo per request, used by the gallery page script. Each call answers with the album id so the
+    /// next photo joins the album created by the first one.
+    /// </summary>
+    [HttpPost, RequestSizeLimit(30_000_000), RequestFormLimits(MultipartBodyLengthLimit = 30_000_000)]
+    public async Task<IActionResult> UploadOne(string? albumId, string? title, DateTime date, string? description, IFormFile? photo)
+    {
+        var result = await SavePhotos(albumId, title, date, description,
+            photo is null ? [] : [photo], 1);
+        return Json(new { ok = result.Error is null, albumId = result.AlbumId, added = result.Added, error = result.Error });
+    }
+
+    private async Task<(string? AlbumId, string? Error, int Added, bool CreatedAlbum)> SavePhotos(
+        string? albumId, string? title, DateTime date, string? description, List<IFormFile> photos, int perRequestLimit)
+    {
+        title = title?.Trim();
         description = description?.Trim();
-        if ((string.IsNullOrWhiteSpace(albumId) && string.IsNullOrWhiteSpace(title)) || title.Length > 120 || date == default || photos.Count is < 1 or > 10 || description?.Length > 1000)
-        {
-            TempData["Notice"] = "Choose 1–10 JPEG or PNG photos, each under 8 MB.";
-            return RedirectToAction(nameof(Index));
-        }
+        if (photos.Count == 0) return (albumId, "Choose at least one photo.", 0, false);
+        if (photos.Count > perRequestLimit) return (albumId, perRequestLimit == 1
+            ? "Upload one photo per request."
+            : $"Choose 1–{perRequestLimit} photos at a time.", 0, false);
+        if (string.IsNullOrWhiteSpace(albumId) && string.IsNullOrWhiteSpace(title)) return (albumId, "Give the new album a title.", 0, false);
+        if (title?.Length > 120) return (albumId, "The album title must be 120 characters or fewer.", 0, false);
+        if (date == default) return (albumId, "Choose the service or event date.", 0, false);
+        if (description?.Length > 1000) return (albumId, "The album description must be 1,000 characters or fewer.", 0, false);
 
         var album = string.IsNullOrWhiteSpace(albumId) ? null : await db.GalleryAlbums.Include(x => x.Photos).SingleOrDefaultAsync(x => x.Id == albumId);
-        if (!string.IsNullOrWhiteSpace(albumId) && album is null) return NotFound();
+        if (!string.IsNullOrWhiteSpace(albumId) && album is null) return (albumId, "That album no longer exists. Reload the page and try again.", 0, false);
+        if (album is not null && album.Photos.Count + photos.Count > MaxPhotosPerAlbum)
+            return (album.Id, $"An album can contain up to {MaxPhotosPerAlbum} photos.", 0, false);
 
         var prepared = new List<(IFormFile File, string Extension)>();
         foreach (var photo in photos)
         {
-            if (photo.Length is < 12 or > 8_000_000) { TempData["Notice"] = "Each photo must be under 8 MB."; return RedirectToAction(nameof(Index)); }
+            if (photo.Length is < 12 or > MaxPhotoBytes)
+                return (album?.Id, $"{photo.FileName} is {photo.Length / 1_000_000d:0.#} MB. Each photo must be under {MaxPhotoBytes / 1_000_000} MB.", 0, false);
             var header = new byte[12];
             await using var input = photo.OpenReadStream();
             await input.ReadExactlyAsync(header);
             string? extension = header[0] == 255 && header[1] == 216 && header[2] == 255 ? ".jpg" : header.Take(8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) ? ".png" : null;
-            if (extension is null) { TempData["Notice"] = "Only JPEG and PNG photos are supported. Convert HEIC photos before uploading."; return RedirectToAction(nameof(Index)); }
+            if (extension is null)
+                return (album?.Id, $"{photo.FileName} is not a JPEG or PNG. Convert HEIC photos before uploading.", 0, false);
             prepared.Add((photo, extension));
         }
 
         var newAlbum = album is null;
-        album ??= new GalleryAlbum { Title = title, Description = description, Date = DateTime.SpecifyKind(date.Date.AddHours(-1), DateTimeKind.Utc), Published = false };
-        if (newAlbum) album.Slug = GallerySlug.Create(title, date.Date, album.Id);
+        album ??= new GalleryAlbum { Title = title!, Description = description, Date = DateTime.SpecifyKind(date.Date.AddHours(-1), DateTimeKind.Utc), Published = false };
+        if (newAlbum) album.Slug = GallerySlug.Create(title!, date.Date, album.Id);
         if (!newAlbum && !string.IsNullOrWhiteSpace(description)) album.Description = description;
-        if (!newAlbum && album.Photos.Count + photos.Count > 100) { TempData["Notice"] = "An album can contain up to 100 photos."; return RedirectToAction(nameof(Index)); }
         var firstSortOrder = album.Photos.Count == 0 ? 0 : album.Photos.Max(photo => photo.SortOrder) + 1;
         var addedPhotos = new List<GalleryPhoto>();
         Directory.CreateDirectory(store.DirectoryPath);
@@ -125,8 +159,7 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store) : C
             foreach (var photo in addedPhotos) if (System.IO.File.Exists(store.PhotoPath(photo))) System.IO.File.Delete(store.PhotoPath(photo));
             throw;
         }
-        TempData["Notice"] = newAlbum ? "Photos uploaded. This album is private until you publish it." : "Photos added to the album.";
-        return RedirectToAction(nameof(Index));
+        return (album.Id, null, addedPhotos.Count, newAlbum);
     }
 
     /// <summary>
