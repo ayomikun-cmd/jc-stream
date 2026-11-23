@@ -1,18 +1,48 @@
+using System.Text.RegularExpressions;
+
 namespace CovenantMedia.Models;
+
 public static class RecordingLinks
 {
- public static bool IsFacebook(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https" && (uri.Host.Equals("facebook.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".facebook.com", StringComparison.OrdinalIgnoreCase) || uri.Host.Equals("fb.watch", StringComparison.OrdinalIgnoreCase));
- public static string? YouTubeEmbedUrl(string? value)
- {
-  if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !string.IsNullOrEmpty(uri.UserInfo)) return null;
-  var host = uri.Host.ToLowerInvariant(); string? id = null;
-  if (host is "youtu.be") id = uri.AbsolutePath.Trim('/').Split('/').FirstOrDefault();
-  else if (host == "youtube.com" || host.EndsWith(".youtube.com") || host == "youtube-nocookie.com" || host.EndsWith(".youtube-nocookie.com"))
-  {
-   var parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-   if (uri.AbsolutePath == "/watch") id = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("v", out var v) ? v.ToString() : null;
-   else if (parts.Length >= 2 && parts[0] is "embed" or "shorts" or "live") id = parts[1];
-  }
-  return id is not null && System.Text.RegularExpressions.Regex.IsMatch(id, "^[A-Za-z0-9_-]{6,20}$") ? $"https://www.youtube-nocookie.com/embed/{id}" : null;
- }
+    // A caption pasted after the link (how "…/share/v/abc/ 2nd Service" was saved) still parses as a URI,
+    // so the whitespace check matters as much as the host check. The path must also look like a video,
+    // which rejects post and photo links pasted into a recording field by mistake.
+    public static bool IsFacebook(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var text = value.Trim();
+        if (text.Any(char.IsWhiteSpace)) return false;
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo)) return false;
+
+        var host = uri.Host;
+        var path = uri.AbsolutePath;
+        var isFacebookHost = host.Equals("facebook.com", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".facebook.com", StringComparison.OrdinalIgnoreCase);
+        if (!isFacebookHost && !host.Equals("fb.watch", StringComparison.OrdinalIgnoreCase)) return false;
+
+        return path.Contains("/videos/", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("/reel/", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("/share/v/", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("/v/", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/watch", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsDirectVideoFile(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return false;
+        return Path.GetExtension(uri.AbsolutePath).ToLowerInvariant() is ".mp4" or ".webm" or ".m3u8";
+    }
+
+    public static string? YouTubeEmbedUrl(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !string.IsNullOrEmpty(uri.UserInfo)) return null;
+        var host = uri.Host.ToLowerInvariant(); string? id = null;
+        if (host is "youtu.be") id = uri.AbsolutePath.Trim('/').Split('/').FirstOrDefault();
+        else if (host == "youtube.com" || host.EndsWith(".youtube.com") || host == "youtube-nocookie.com" || host.EndsWith(".youtube-nocookie.com"))
+        {
+            var parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (uri.AbsolutePath == "/watch") id = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("v", out var v) ? v.ToString() : null;
+            else if (parts.Length >= 2 && parts[0] is "embed" or "shorts" or "live") id = parts[1];
+        }
+        return id is not null && Regex.IsMatch(id, "^[A-Za-z0-9_-]{6,20}$") ? $"https://www.youtube-nocookie.com/embed/{id}" : null;
+    }
 }
