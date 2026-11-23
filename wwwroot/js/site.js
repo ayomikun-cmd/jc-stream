@@ -429,6 +429,21 @@ const enhancePage = () => {
   }));
  })();
 
+ // --- Message playback: watch the video or listen to the audio only ------------
+ // Switching to the video pauses the audio, so the sermon is never heard twice at once.
+ (() => {
+  const buttons = [...document.querySelectorAll('[data-message-mode]')];
+  if (!buttons.length) return;
+  const panels = [...document.querySelectorAll('[data-message-mode-panel]')];
+  const audio = document.querySelector('[data-message-mode-panel="listen"] audio');
+  buttons.forEach(button => button.addEventListener('click', () => {
+   const name = button.dataset.messageMode;
+   buttons.forEach(b => b.setAttribute('aria-selected', String(b.dataset.messageMode === name)));
+   panels.forEach(panel => { panel.hidden = panel.dataset.messageModePanel !== name; });
+   if (name !== 'listen' && audio) audio.pause();
+  }));
+ })();
+
  // --- Media Session: lock-screen and car controls for the audio stream ---------
  // Progressive enhancement only: browsers without the API keep a working player. A live stream reports an
  // infinite duration, so no position state is set (it would throw on Infinity).

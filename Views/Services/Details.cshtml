@@ -11,7 +11,17 @@
   // A saved link that no player recognises must never be handed to <video>, which would show a dead
   // player; it gets an explanation instead.
   var unknownVideoLink = !string.IsNullOrWhiteSpace(Model.VideoRecordingUrl) && youtube is null && !RecordingLinks.IsFacebook(Model.VideoRecordingUrl) && !RecordingLinks.IsDirectVideoFile(Model.VideoRecordingUrl);
+  // A service with both a video and its sermon audio offers a choice; audio on its own still renders below.
+  var hasVideo = youtubeRecordingEmbed is not null || facebookRecordingEmbed is not null
+   || (!string.IsNullOrWhiteSpace(Model.VideoRecordingUrl) && !unknownVideoLink);
+  var hasAudio = !string.IsNullOrWhiteSpace(Model.AudioRecordingUrl);
+  var listenOnly = hasAudio && hasVideo;
  }
+ @if (listenOnly)
+ {
+  <div class="live-source-switch" role="tablist" aria-label="Choose how to follow this message"><button type="button" role="tab" aria-selected="true" data-message-mode="watch">Watch video</button><button type="button" role="tab" aria-selected="false" data-message-mode="listen">Listen only</button></div>
+ }
+ <div data-message-mode-panel="watch">
  @if (youtubeRecordingEmbed is not null && facebookRecordingEmbed is not null)
  {
   <div class="live-source-switch" role="tablist" aria-label="Choose a recording source"><button type="button" role="tab" aria-selected="true" data-live-source="youtube">YouTube</button><button type="button" role="tab" aria-selected="false" data-live-source="facebook">Facebook</button></div>
@@ -46,5 +56,6 @@
   <div class="empty"><span class="empty-icon"><church-icon name="book-open"/></span><h2>This recording link needs updating.</h2><p>The saved video address is not a playable YouTube, Facebook or MP4 link, so no player is shown.</p></div>
  }
  else { <div class="empty"><span class="empty-icon"><church-icon name="book-open"/></span><h2>Read or listen to this message.</h2><p>There is no video attached to this archive item.</p></div> }
- @if (!string.IsNullOrWhiteSpace(Model.AudioRecordingUrl)) { <div class="audio-detail"><h2>Listen to the message</h2><audio controls preload="none" data-player src="@Model.AudioRecordingUrl"></audio><p class="player-status" role="status"></p></div> }
+ </div>
+ @if (hasAudio) { <div data-message-mode-panel="listen" hidden="@(listenOnly ? "hidden" : null)"><div class="audio-detail"><h2>@(listenOnly ? "Listen only" : "Listen to the message")</h2><audio controls preload="none" data-player src="@Model.AudioRecordingUrl"></audio><p class="player-status" role="status"></p></div></div> }
  </div><aside><p class="eyebrow">@(Model.Series?.Title ?? "SERVICE MESSAGE")</p><h2>About this service</h2><p class="description">@Model.Description</p>@if (!string.IsNullOrWhiteSpace(Model.Speaker?.Biography)) { <h3>About the speaker</h3><p>@Model.Speaker.Biography</p> }</aside></section>

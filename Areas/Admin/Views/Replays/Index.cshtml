@@ -8,14 +8,17 @@
 <section class="section">
  <div class="section-heading"><div><p class="eyebrow">MEDIA TEAM</p><h1>Add a replay.</h1></div><div class="actions"><a class="button secondary" asp-controller="Services" asp-action="Index">Manage services</a></div></div>
  <p>Paste the public link to this week’s Facebook or YouTube video, choose the service it belongs to, and the site reads the video’s own title and saves its poster frame. Nothing is typed twice and no database update is needed.</p>
+ <p class="subtle">Add the sermon MP3 as well and the message page offers <strong>Listen only</strong> beside the video, so members on mobile data or driving can hear the service without loading the video.</p>
  @if(broken>0){<p class="notice" role="status"><strong class="replay-status dead">@broken recording link@(broken==1?"":"s") stopped working.</strong> @(brokenOnly?"Remove it from its row once you no longer want it on the site.":"Replace the link, or use Remove replay in its row so the service shows no player.")</p>}
- <form method="post" asp-action="Attach" class="replay-form">
+ <form method="post" asp-action="Attach" enctype="multipart/form-data" class="replay-form">
   <div class="form-grid">
    <label>Service<select name="serviceId" required>
     <option value="">Choose the service…</option>
     @foreach(var service in services){<option value="@service.Id">@service.StartsAtUtc.AddHours(1).ToString("dd MMM yyyy · h:mm tt") — @service.Title@(service.HasRecording?" (has a replay)":service.IsPublished?"":" (draft)")</option>}
    </select></label>
    <label>Replay link<input name="link" type="url" required placeholder="https://www.facebook.com/…/videos/… or https://youtu.be/…"/><span class="subtle">Paste the address of the video itself, not the page it plays on.</span></label>
+   <label>Sermon audio for Listen only (MP3)<input name="audioFile" type="file" accept="audio/mpeg,.mp3"/><span class="subtle">Optional. Up to 100 MB; this is what the Listen only button plays.</span></label>
+   <label>…or a link to the MP3<input name="audioLink" type="url" placeholder="https://media.example.org/recordings/service.mp3"/><span class="subtle">Use this when the audio is already hosted elsewhere.</span></label>
   </div>
   <div class="checks">
    <label><input type="checkbox" name="publish" value="true" checked/><input type="hidden" name="publish" value="false"/> Publish the service with this replay</label>
@@ -37,7 +40,7 @@
  @foreach(var item in Model){<tr>
   <td><strong>@item.Title</strong><small>@item.Speaker?.Name@(item.IsPublished?" · Published":" · Draft")</small></td>
   <td>@item.StartsAtUtc.AddHours(1).ToString("dd MMM yyyy · h:mm tt")</td>
-  <td>@if(!item.HasRecording){<span class="subtle">No replay</span>}else{<span>@platform(item)</span>@if(!string.IsNullOrWhiteSpace(item.ThumbnailUrl)){<small>Poster saved</small>}else{<small class="subtle">No poster</small>}}</td>
+  <td>@if(!item.HasRecording){<span class="subtle">No replay</span>}else{<span>@platform(item)</span>@if(!string.IsNullOrWhiteSpace(item.ThumbnailUrl)){<small>Poster saved</small>}else{<small class="subtle">No poster</small>}@if(!string.IsNullOrWhiteSpace(item.AudioRecordingUrl)){<small>Listen only audio</small>}else{<small class="subtle">No audio</small>}}</td>
   <td>@if(!item.HasRecording){<span class="subtle">—</span>}else if(item.RecordingCheckStatus=="dead"){<strong class="replay-status dead">● Not working</strong><small>@item.RecordingCheckNote</small>}else if(item.RecordingCheckStatus=="ok"){<span class="replay-status ok">● Working</span><small>@item.RecordingCheckedAtUtc?.AddHours(1).ToString("dd MMM · h:mm tt")</small>}else if(item.RecordingCheckStatus=="unknown"){<span class="subtle">● Could not verify</span><small>@item.RecordingCheckNote</small>}else{<span class="subtle">Not checked yet</span>}</td>
   <td><div class="row-actions"><a asp-controller="Services" asp-action="Edit" asp-route-id="@item.Id">Edit →</a>@if(item.HasRecording){<form asp-action="Remove" method="post" class="inline-form" data-confirm="Remove this replay link from “@item.Title”? The service stays, but visitors will see no video. Its audio and poster picture are kept."><input type="hidden" name="serviceId" value="@item.Id"/><input type="hidden" name="broken" value="@(brokenOnly?"true":"false")"/><button class="text-button remove-replay" type="submit">Remove replay</button></form>}</div></td>
  </tr>}

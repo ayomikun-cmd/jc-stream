@@ -12,7 +12,7 @@ namespace CovenantMedia.Areas.Admin.Controllers;
 /// is flagged here instead of leaving an empty player on the message page.
 /// </summary>
 [Area("Admin"), Authorize]
-public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher, RecordingPosterStore posters, RecordingLinkChecker checker) : Controller
+public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher, RecordingPosterStore posters, RecordingAudioStore recordings, RecordingLinkChecker checker) : Controller
 {
     public async Task<IActionResult> Index(bool broken = false)
     {
@@ -26,8 +26,8 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
         return View(broken ? withRecording.Where(x => x.RecordingCheckStatus == "dead").ToList() : services);
     }
 
-    [HttpPost]
-    public async Task<IActionResult> Attach(int serviceId, string? link, bool useFetchedTitle = false, bool publish = true)
+    [HttpPost, RequestSizeLimit(RecordingAudioStore.UploadLimitBytes), RequestFormLimits(MultipartBodyLengthLimit = RecordingAudioStore.MaxBytes)]
+    public async Task<IActionResult> Attach(int serviceId, string? link, bool useFetchedTitle = false, bool publish = true, IFormFile? audioFile = null, string? audioLink = null)
     {
         var item = await db.Services.FindAsync(serviceId);
         if (item is null) return NotFound();
@@ -41,6 +41,27 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
         if (platform is not ("facebook" or "youtube"))
         {
             TempData["Notice"] = "That is not a Facebook or YouTube video link. Open the video on its page and copy the address from the browser, then paste it here.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // The sermon audio is checked before anything is fetched or written, so a rejected file leaves no trace.
+        if (audioFile is { Length: > 0 })
+        {
+            if (!recordings.IsSupported(audioFile))
+            {
+                TempData["Notice"] = "Choose an MP3 file for the listen-only audio.";
+                return RedirectToAction(nameof(Index));
+            }
+            if (audioFile.Length > RecordingAudioStore.MaxBytes)
+            {
+                TempData["Notice"] = "That audio file is larger than 100 MB. Export the sermon at a lower bitrate.";
+                return RedirectToAction(nameof(Index));
+            }
+        }
+        var audioUrl = audioFile is { Length: > 0 } ? null : audioLink?.Trim();
+        if (!string.IsNullOrEmpty(audioUrl) && !new AudioRecordingUrlAttribute().IsValid(audioUrl))
+        {
+            TempData["Notice"] = "The audio link must be an HTTPS MP3 address, or upload the MP3 with the field above.";
             return RedirectToAction(nameof(Index));
         }
 
@@ -72,12 +93,28 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
             if (poster is null && posterProblem is null) posterProblem = "the poster image was not a usable JPEG, PNG or WebP.";
         }
 
+        // Listen-only audio: an uploaded MP3 is stored beside the service so the message can be heard without
+        // the video, which is what a member on mobile data or driving uses.
+        var previousAudio = item.AudioRecordingUrl;
+        string? savedAudio = null;
+        var audioProblem = (string?)null;
+        if (audioFile is { Length: > 0 })
+        {
+            try { savedAudio = await recordings.SaveAsync(audioFile, metadata.Title ?? item.Title, HttpContext.RequestAborted); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                audioProblem = "the audio file could not be written to App_Data/recordings on the host.";
+            }
+        }
+
         if (platform == "facebook") item.FacebookRecordingUrl = url;
         else item.YouTubeRecordingUrl = url;
 
         if (useFetchedTitle && !string.IsNullOrWhiteSpace(metadata.Title))
             item.Title = metadata.Title.Length > 160 ? metadata.Title[..160] : metadata.Title;
         if (poster is not null) item.ThumbnailUrl = poster;
+        if (savedAudio is not null) item.AudioRecordingUrl = savedAudio;
+        else if (!string.IsNullOrEmpty(audioUrl)) item.AudioRecordingUrl = audioUrl;
 
         item.RecordingCheckStatus = check.Status;
         item.RecordingCheckNote = check.Note.Length > 300 ? check.Note[..300] : check.Note;
@@ -88,6 +125,7 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
         catch (DbUpdateException)
         {
             if (poster is not null) posters.Delete(poster);
+            if (savedAudio is not null) recordings.Delete(savedAudio);
             TempData["Notice"] = "Could not save the replay. Reload the page and try again.";
             return RedirectToAction(nameof(Index));
         }
@@ -96,6 +134,11 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
         if (poster is not null && !string.IsNullOrWhiteSpace(previousPoster) && previousPoster != poster
             && !await db.Services.AsNoTracking().AnyAsync(x => x.ThumbnailUrl == previousPoster))
             posters.Delete(previousPoster);
+        // Same for the previous MP3, which Delete ignores when it was an external link.
+        if ((savedAudio is not null || !string.IsNullOrEmpty(audioUrl)) && recordings.IsManaged(previousAudio)
+            && previousAudio != item.AudioRecordingUrl
+            && !await db.Services.AsNoTracking().AnyAsync(x => x.AudioRecordingUrl == previousAudio))
+            recordings.Delete(previousAudio);
 
         var parts = new List<string> { $"Replay attached to “{item.Title}”." };
         if (metadata.Error is not null) parts.Add(metadata.Error);
@@ -106,6 +149,9 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
             if (poster is not null) parts.Add("Poster frame saved.");
             else if (posterProblem is not null) parts.Add($"The poster was not saved: {posterProblem}");
         }
+        if (savedAudio is not null) parts.Add("Listen-only audio saved, so the message can be heard without the video.");
+        else if (!string.IsNullOrEmpty(audioUrl)) parts.Add("Listen-only audio link saved.");
+        else if (audioProblem is not null) parts.Add($"The audio was not saved: {audioProblem}");
         parts.Add(check.Dead ? $"⚠ {check.Note} The link is now flagged as broken." : check.Ok ? "Link tested and working." : $"Link not verified: {check.Note}");
         TempData["Notice"] = string.Join(" ", parts);
         return RedirectToAction(nameof(Index));
