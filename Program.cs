@@ -30,6 +30,12 @@ builder.Services.Configure<CovenantMedia.Services.LivePushOptions>(builder.Confi
 builder.Services.AddScoped<CovenantMedia.Services.LivePushNotificationService>();
 builder.Services.AddHttpClient<CovenantMedia.Services.MessageAssistant>(client => client.Timeout = TimeSpan.FromMinutes(5));
 // A short timeout: a mount that does not answer must not hold up the Listen page.
+// The admin "Add replay" panel reads a public video's title and poster, and the link check tests that it still
+// plays. Both talk to Facebook and YouTube from the server, so they share one browser-like user agent and a
+// timeout short enough to keep the admin page responsive.
+builder.Services.AddHttpClient<CovenantMedia.Services.ReplayMetadataFetcher>(client => { client.Timeout = TimeSpan.FromSeconds(25); client.DefaultRequestHeaders.UserAgent.ParseAdd(CovenantMedia.Services.ReplayMetadataFetcher.UserAgent); });
+builder.Services.AddHttpClient<CovenantMedia.Services.RecordingLinkChecker>(client => { client.Timeout = TimeSpan.FromSeconds(15); client.DefaultRequestHeaders.UserAgent.ParseAdd(CovenantMedia.Services.ReplayMetadataFetcher.UserAgent); });
+builder.Services.AddSingleton<CovenantMedia.Services.RecordingPosterStore>();
 builder.Services.AddHttpClient<CovenantMedia.Services.ChurchAudioProbe>(client => { client.Timeout = TimeSpan.FromSeconds(3); client.DefaultRequestHeaders.UserAgent.ParseAdd("CovenantMedia-LiveCheck/1.0"); });
 builder.Services.AddRateLimiter(o => {
  o.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit=5, Window=TimeSpan.FromMinutes(1), QueueLimit=0 }));

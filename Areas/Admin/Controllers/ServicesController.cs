@@ -78,6 +78,10 @@ public class ServicesController(MediaDbContext db, CovenantMedia.Services.LivePu
    if(id.HasValue)
    {
     var existing=await db.Services.FindAsync(id.Value); if(existing is null)return NotFound();
+    // A different link needs a fresh test: keeping the old "working" badge would hide a broken replacement.
+    if(existing.FacebookRecordingUrl!=input.FacebookRecordingUrl || existing.YouTubeRecordingUrl!=input.YouTubeRecordingUrl || existing.VideoRecordingUrl!=input.VideoRecordingUrl)
+    { input.RecordingCheckedAtUtc=null; input.RecordingCheckStatus=null; input.RecordingCheckNote=null; }
+    else { input.RecordingCheckedAtUtc=existing.RecordingCheckedAtUtc; input.RecordingCheckStatus=existing.RecordingCheckStatus; input.RecordingCheckNote=existing.RecordingCheckNote; }
     db.Entry(existing).CurrentValues.SetValues(input);
     db.Entry(existing).Property(x=>x.RowVersion).OriginalValue=input.RowVersion;
    }

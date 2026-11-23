@@ -67,6 +67,11 @@ public class Service
  [AudioRecordingUrl, StringLength(2048)] public string? AudioRecordingUrl { get; set; }
  [ThumbnailReference, StringLength(2048)] public string? ThumbnailUrl { get; set; }
  public bool HasRecording => !string.IsNullOrWhiteSpace(VideoRecordingUrl) || !string.IsNullOrWhiteSpace(FacebookRecordingUrl) || !string.IsNullOrWhiteSpace(YouTubeRecordingUrl);
+ // Filled by the admin "Add replay" panel after it tests the recording link, so a video that is deleted
+ // or made private upstream shows up as broken instead of silently showing an empty player.
+ public DateTime? RecordingCheckedAtUtc { get; set; }
+ [StringLength(16)] public string? RecordingCheckStatus { get; set; }
+ [StringLength(300)] public string? RecordingCheckNote { get; set; }
  [Timestamp] public byte[] RowVersion { get; set; } = [];
 }
 public class Speaker

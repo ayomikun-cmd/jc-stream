@@ -1,0 +1,45 @@
+@model List<Service>
+@{
+ ViewData["Title"]="Replays";
+ var services=(List<Service>)ViewBag.Services;
+ int broken=(int)ViewBag.BrokenCount; int uncheckedCount=(int)ViewBag.UncheckedCount; bool brokenOnly=(bool)ViewBag.BrokenOnly;
+ Func<Service,string> platform = x => !string.IsNullOrWhiteSpace(x.FacebookRecordingUrl) ? "Facebook" : !string.IsNullOrWhiteSpace(x.YouTubeRecordingUrl) ? "YouTube" : !string.IsNullOrWhiteSpace(x.VideoRecordingUrl) ? "Video file" : "";
+}
+<section class="section">
+ <div class="section-heading"><div><p class="eyebrow">MEDIA TEAM</p><h1>Add a replay.</h1></div><div class="actions"><a class="button secondary" asp-controller="Services" asp-action="Index">Manage services</a></div></div>
+ <p>Paste the public link to this week’s Facebook or YouTube video, choose the service it belongs to, and the site reads the video’s own title and saves its poster frame. Nothing is typed twice and no database update is needed.</p>
+ @if(broken>0){<p class="notice" role="status"><strong class="replay-status dead">@broken recording link@(broken==1?"":"s") stopped working.</strong> @(brokenOnly?"":"Replace the link, or remove it so the service shows no player.")</p>}
+ <form method="post" asp-action="Attach" class="replay-form">
+  <div class="form-grid">
+   <label>Service<select name="serviceId" required>
+    <option value="">Choose the service…</option>
+    @foreach(var service in services){<option value="@service.Id">@service.StartsAtUtc.AddHours(1).ToString("dd MMM yyyy · h:mm tt") — @service.Title@(service.HasRecording?" (has a replay)":service.IsPublished?"":" (draft)")</option>}
+   </select></label>
+   <label>Replay link<input name="link" type="url" required placeholder="https://www.facebook.com/…/videos/… or https://youtu.be/…"/><span class="subtle">Paste the address of the video itself, not the page it plays on.</span></label>
+  </div>
+  <div class="checks">
+   <label><input type="checkbox" name="publish" value="true" checked/><input type="hidden" name="publish" value="false"/> Publish the service with this replay</label>
+   <label><input type="checkbox" name="useFetchedTitle" value="true"/> Replace the service title with the video’s title</label>
+  </div>
+  <button class="button" type="submit">Read title &amp; poster, then save</button>
+  <p class="subtle">The link is tested at the same time. A video Facebook or YouTube has removed is saved but flagged broken, so you can see it straight away.</p>
+ </form>
+</section>
+
+<section class="section">
+ <div class="section-heading"><div><h2>Recording links</h2></div><div class="actions">
+  @if(brokenOnly){<a class="button secondary" asp-action="Index">Show all services</a>}else{<a class="button secondary" asp-action="Index" asp-route-broken="true">Show only broken (@broken)</a>}
+  <form asp-action="CheckAll" method="post" class="inline-form"><button class="button" type="submit">Check every link now</button></form>
+ </div></div>
+ <p class="subtle">@ViewBag.CheckedCount link@(ViewBag.CheckedCount==1?"":"s") tested before. @(uncheckedCount>0?$"{uncheckedCount} not tested yet — run the check once to begin.":"Every recording link has been tested.")</p>
+ <div class="table-wrap"><table><thead><tr><th>Service</th><th>Date (WAT)</th><th>Replay</th><th>Link status</th><th>Action</th></tr></thead><tbody>
+ @if(Model.Count==0){<tr><td colspan="5" class="empty-cell">@(brokenOnly?"No recording link is flagged as broken.":"No services yet. Add a service first, then attach its replay here.")</td></tr>}
+ @foreach(var item in Model){<tr>
+  <td><strong>@item.Title</strong><small>@item.Speaker?.Name@(item.IsPublished?" · Published":" · Draft")</small></td>
+  <td>@item.StartsAtUtc.AddHours(1).ToString("dd MMM yyyy · h:mm tt")</td>
+  <td>@if(!item.HasRecording){<span class="subtle">No replay</span>}else{<span>@platform(item)</span>@if(!string.IsNullOrWhiteSpace(item.ThumbnailUrl)){<small>Poster saved</small>}else{<small class="subtle">No poster</small>}}</td>
+  <td>@if(!item.HasRecording){<span class="subtle">—</span>}else if(item.RecordingCheckStatus=="dead"){<strong class="replay-status dead">● Not working</strong><small>@item.RecordingCheckNote</small>}else if(item.RecordingCheckStatus=="ok"){<span class="replay-status ok">● Working</span><small>@item.RecordingCheckedAtUtc?.AddHours(1).ToString("dd MMM · h:mm tt")</small>}else if(item.RecordingCheckStatus=="unknown"){<span class="subtle">● Could not verify</span><small>@item.RecordingCheckNote</small>}else{<span class="subtle">Not checked yet</span>}</td>
+  <td><div class="row-actions"><a asp-controller="Services" asp-action="Edit" asp-route-id="@item.Id">Edit →</a></div></td>
+ </tr>}
+ </tbody></table></div>
+</section>

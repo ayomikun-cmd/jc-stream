@@ -1,0 +1,165 @@
+using CovenantMedia.Data;
+using CovenantMedia.Models;
+using CovenantMedia.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+namespace CovenantMedia.Areas.Admin.Controllers;
+
+/// <summary>
+/// The weekly replay job: paste the public video link, choose the service, and the site attaches it, reads the
+/// video's own title and saves a poster frame. It also tests stored links so a video that disappears upstream
+/// is flagged here instead of leaving an empty player on the message page.
+/// </summary>
+[Area("Admin"), Authorize]
+public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher, RecordingPosterStore posters, RecordingLinkChecker checker) : Controller
+{
+    public async Task<IActionResult> Index(bool broken = false)
+    {
+        var services = await db.Services.AsNoTracking().Include(x => x.Speaker).OrderByDescending(x => x.StartsAtUtc).ToListAsync();
+        var withRecording = services.Where(x => x.HasRecording).ToList();
+        ViewBag.Services = services;
+        ViewBag.BrokenCount = withRecording.Count(x => x.RecordingCheckStatus == "dead");
+        ViewBag.UncheckedCount = withRecording.Count(x => x.RecordingCheckStatus is null);
+        ViewBag.CheckedCount = withRecording.Count(x => x.RecordingCheckStatus is not null);
+        ViewBag.BrokenOnly = broken;
+        return View(broken ? withRecording.Where(x => x.RecordingCheckStatus == "dead").ToList() : services);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Attach(int serviceId, string? link, bool useFetchedTitle = false, bool publish = true)
+    {
+        var item = await db.Services.FindAsync(serviceId);
+        if (item is null) return NotFound();
+
+        var (url, platform) = RecordingLinks.Identify(link);
+        if (url.Length == 0)
+        {
+            TempData["Notice"] = "Paste the public Facebook or YouTube link to the replay.";
+            return RedirectToAction(nameof(Index));
+        }
+        if (platform is not ("facebook" or "youtube"))
+        {
+            TempData["Notice"] = "That is not a Facebook or YouTube video link. Open the video on its page and copy the address from the browser, then paste it here.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // A link already on another service is almost always a copy-paste slip mid-service (the 15 November
+        // duplicate). Refuse it here rather than publishing the same replay twice.
+        var duplicate = await db.Services.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id != item.Id
+                && (x.FacebookRecordingUrl == url || x.YouTubeRecordingUrl == url || x.VideoRecordingUrl == url));
+        if (duplicate is not null)
+        {
+            TempData["Notice"] = $"That link is already attached to “{duplicate.Title}”. Pick the service that does not have a replay yet.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var metadata = await fetcher.FetchAsync(url, HttpContext.RequestAborted);
+        var check = await checker.CheckAsync(url, HttpContext.RequestAborted);
+
+        var previousPoster = item.ThumbnailUrl;
+        string? poster = null;
+        var posterProblem = metadata.PosterError;
+        if (metadata.Poster is { Length: > 0 })
+        {
+            try { poster = posters.Save(metadata.Poster, metadata.PosterContentType, metadata.Title ?? item.Title); }
+            // A host that makes wwwroot read-only must not stop the replay from being attached.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                posterProblem = "the poster image could not be written to wwwroot/images/messages on the host.";
+            }
+            if (poster is null && posterProblem is null) posterProblem = "the poster image was not a usable JPEG, PNG or WebP.";
+        }
+
+        if (platform == "facebook") item.FacebookRecordingUrl = url;
+        else item.YouTubeRecordingUrl = url;
+
+        if (useFetchedTitle && !string.IsNullOrWhiteSpace(metadata.Title))
+            item.Title = metadata.Title.Length > 160 ? metadata.Title[..160] : metadata.Title;
+        if (poster is not null) item.ThumbnailUrl = poster;
+
+        item.RecordingCheckStatus = check.Status;
+        item.RecordingCheckNote = check.Note.Length > 300 ? check.Note[..300] : check.Note;
+        item.RecordingCheckedAtUtc = DateTime.UtcNow;
+        if (publish) item.IsPublished = true;
+
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateException)
+        {
+            if (poster is not null) posters.Delete(poster);
+            TempData["Notice"] = "Could not save the replay. Reload the page and try again.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Only remove the old picture once the service no longer points at it, and never one another service uses.
+        if (poster is not null && !string.IsNullOrWhiteSpace(previousPoster) && previousPoster != poster
+            && !await db.Services.AsNoTracking().AnyAsync(x => x.ThumbnailUrl == previousPoster))
+            posters.Delete(previousPoster);
+
+        var parts = new List<string> { $"Replay attached to “{item.Title}”." };
+        if (metadata.Error is not null) parts.Add(metadata.Error);
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(metadata.Title))
+                parts.Add(item.Title == metadata.Title ? $"Title read from {Plural(platform)}: “{metadata.Title}”." : $"The video’s own title is “{metadata.Title}”.");
+            if (poster is not null) parts.Add("Poster frame saved.");
+            else if (posterProblem is not null) parts.Add($"The poster was not saved: {posterProblem}");
+        }
+        parts.Add(check.Dead ? $"⚠ {check.Note} The link is now flagged as broken." : check.Ok ? "Link tested and working." : $"Link not verified: {check.Note}");
+        TempData["Notice"] = string.Join(" ", parts);
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>Tests every stored recording link and flags the ones that no longer play.</summary>
+    [HttpPost]
+    public async Task<IActionResult> CheckAll()
+    {
+        var items = await db.Services
+            .Where(x => x.FacebookRecordingUrl != null || x.YouTubeRecordingUrl != null || x.VideoRecordingUrl != null)
+            .OrderByDescending(x => x.StartsAtUtc).Take(60).ToListAsync();
+        if (items.Count == 0)
+        {
+            TempData["Notice"] = "No service has a recording link yet.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var gate = new SemaphoreSlim(4);
+        var results = await Task.WhenAll(items.Select(async item =>
+        {
+            await gate.WaitAsync();
+            try
+            {
+                var url = !string.IsNullOrWhiteSpace(item.FacebookRecordingUrl) ? item.FacebookRecordingUrl!
+                    : !string.IsNullOrWhiteSpace(item.YouTubeRecordingUrl) ? item.YouTubeRecordingUrl!
+                    : item.VideoRecordingUrl!;
+                return (item, check: await checker.CheckAsync(url, HttpContext.RequestAborted));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                return (item, check: new RecordingCheck("unknown", "Could not reach the link from the church website."));
+            }
+            finally { gate.Release(); }
+        }));
+
+        var now = DateTime.UtcNow;
+        foreach (var (item, check) in results)
+        {
+            item.RecordingCheckStatus = check.Status;
+            item.RecordingCheckNote = check.Note.Length > 300 ? check.Note[..300] : check.Note;
+            item.RecordingCheckedAtUtc = now;
+        }
+        await db.SaveChangesAsync();
+
+        var dead = results.Count(x => x.check.Dead);
+        var unknown = results.Count(x => x.check.Status == "unknown");
+        TempData["Notice"] = dead > 0
+            ? $"{results.Length} links checked. {dead} no longer play — see the flagged rows below and replace or remove their link."
+            : unknown > 0
+                ? $"{results.Length} links checked. None are confirmed broken, but {unknown} could not be verified from the church website."
+                : $"All {results.Length} recording links still play.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    private static string Plural(string platform) => platform == "facebook" ? "Facebook" : "YouTube";
+}

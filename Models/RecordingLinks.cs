@@ -32,6 +32,26 @@ public static class RecordingLinks
         return Path.GetExtension(uri.AbsolutePath).ToLowerInvariant() is ".mp4" or ".webm" or ".m3u8";
     }
 
+    // Admins paste links straight from the Facebook or YouTube share sheet, which sometimes carries a caption
+    // after the link ("https://…/videos/123/ 2nd service"). Keep the URL part only.
+    public static string Clean(string? value)
+    {
+        var text = value?.Trim() ?? "";
+        var space = text.IndexOfAny([' ', '\t', '\r', '\n']);
+        return space > 0 ? text[..space] : text;
+    }
+
+    // Returns the link and the platform it plays on: "facebook", "youtube", "file", or "" when unsupported.
+    public static (string Url, string Platform) Identify(string? value)
+    {
+        var url = Clean(value);
+        if (url.Length == 0) return ("", "");
+        if (IsFacebook(url)) return (url, "facebook");
+        if (YouTubeEmbedUrl(url) is not null) return (url, "youtube");
+        if (IsDirectVideoFile(url)) return (url, "file");
+        return (url, "");
+    }
+
     public static string? YouTubeEmbedUrl(string? value)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !string.IsNullOrEmpty(uri.UserInfo)) return null;

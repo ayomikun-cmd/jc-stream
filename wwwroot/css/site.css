@@ -223,3 +223,11 @@ footer .brand img{width:38px;height:38px}
 .upload-progress progress{width:100%;height:12px;accent-color:#1459e8}
 .upload-progress p{font-size:12px;color:var(--muted);margin:8px 0 0}
 .upload-progress .validation{margin:8px 0 0;padding-left:18px}
+/* Weekly replay panel: the paste-a-link form and the link-health flag. */
+.replay-form{padding:28px;background:var(--soft);border:1px solid var(--line);border-radius:12px;margin-bottom:28px}
+.replay-form .button{margin-top:18px}
+.replay-form .checks{margin-top:6px}
+.replay-status{white-space:nowrap}
+.replay-status.ok{color:#0f7a4a}
+.replay-status.dead{color:var(--error)}
+:root[data-theme=dark] .replay-status.ok{color:#6ee7b7}
