@@ -230,4 +230,6 @@ footer .brand img{width:38px;height:38px}
 .replay-status{white-space:nowrap}
 .replay-status.ok{color:#0f7a4a}
 .replay-status.dead{color:var(--error)}
+.text-button.remove-replay{color:var(--error);padding:0;white-space:nowrap}
+.text-button.remove-replay:hover{text-decoration:underline}
 :root[data-theme=dark] .replay-status.ok{color:#6ee7b7}

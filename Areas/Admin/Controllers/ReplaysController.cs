@@ -111,6 +111,45 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>
+    /// Clears a service's recording link from this list, so a link that stopped working can be removed without
+    /// opening the full service editor. The service, its audio and its poster picture are left alone.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> Remove(int serviceId, bool broken = false)
+    {
+        // While the broken filter is on, stay there so the next flagged row can be cleared too.
+        IActionResult Back() => broken ? RedirectToAction(nameof(Index), new { broken = true }) : RedirectToAction(nameof(Index));
+
+        var item = await db.Services.FindAsync(serviceId);
+        if (item is null) return NotFound();
+        if (!item.HasRecording)
+        {
+            TempData["Notice"] = "That service has no replay link to remove.";
+            return Back();
+        }
+
+        var platform = !string.IsNullOrWhiteSpace(item.FacebookRecordingUrl) ? "Facebook"
+            : !string.IsNullOrWhiteSpace(item.YouTubeRecordingUrl) ? "YouTube" : "video file";
+
+        item.FacebookRecordingUrl = null;
+        item.YouTubeRecordingUrl = null;
+        item.VideoRecordingUrl = null;
+        item.RecordingCheckedAtUtc = null;
+        item.RecordingCheckStatus = null;
+        item.RecordingCheckNote = null;
+
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateException)
+        {
+            TempData["Notice"] = "Could not remove the replay link. Reload the page and try again.";
+            return Back();
+        }
+
+        TempData["Notice"] = $"Replay link removed from “{item.Title}”. The {platform} link is cleared, so the service shows no video. Its audio and poster picture are unchanged.";
+        return Back();
+    }
+
     /// <summary>Tests every stored recording link and flags the ones that no longer play.</summary>
     [HttpPost]
     public async Task<IActionResult> CheckAll()
