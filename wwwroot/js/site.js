@@ -7,7 +7,20 @@ const jcOnce = (() => {
 const jcLeaveHandlers = [];
 const jcOnLeave = stop => jcLeaveHandlers.push(stop);
 const runPageCleanup = () => jcLeaveHandlers.splice(0).forEach(stop => { try { stop(); } catch { /* the page may already be gone */ } });
+// Anonymous first-party counting: a page path and a player start, no cookie and no identifier.
+const jcTraffic = (() => {
+ const seen = new Set();
+ const send = (kind, path) => {
+  try { if (navigator.sendBeacon) navigator.sendBeacon('/api/traffic', new Blob([JSON.stringify({ path, kind })], { type: 'application/json' })); } catch { /* counting must never disturb the page */ }
+ };
+ const skip = path => /^\/(?:admin|api)\b/i.test(path);
+ return {
+  view() { const path = location.pathname; if (skip(path) || seen.has('v:' + path)) return; seen.add('v:' + path); send('view', path); },
+  play() { const path = location.pathname; if (skip(path)) return; send('play', path); }
+ };
+})();
 const enhancePage = () => {
+ jcTraffic.view();
  // The header is never swapped, so its handlers are bound once per page load.
  jcOnce('menu', () => {
  const menu = document.querySelector('.menu-toggle');
@@ -66,6 +79,7 @@ const enhancePage = () => {
   retry.addEventListener('click', () => { retries = 0; start(); });
   player.addEventListener('error', () => { if(!hls) fail(`media error ${player.error?.code || 'unknown'}`); });
   player.addEventListener('playing', () => { retries = 0; message(''); retry.hidden = true; if (audioFallback) audioFallback.hidden = true; });
+  player.addEventListener('play', () => jcTraffic.play(), { once: true });
   window.addEventListener('pagehide', () => { clearTimeout(retryTimer); hls?.destroy(); }, {once:true});
   start();
  });

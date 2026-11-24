@@ -6,7 +6,7 @@ namespace CovenantMedia.Services;
 /// Saves a replay poster frame under wwwroot/images/messages so the site owns the picture. Facebook's poster
 /// URLs are signed and expire, so linking to them would leave the archive with broken images.
 /// </summary>
-public class RecordingPosterStore(IWebHostEnvironment environment)
+public class RecordingPosterStore(IWebHostEnvironment environment, ImageOptimizer images)
 {
     public const string UrlPrefix = "/images/messages/";
 
@@ -15,6 +15,13 @@ public class RecordingPosterStore(IWebHostEnvironment environment)
     {
         var extension = ExtensionFor(bytes, contentType);
         if (extension is null || bytes.Length == 0) return null;
+        // A poster is only ever a card-sized picture; a 4 MB Facebook JPEG becomes a small WebP.
+        if (extension is ".jpg" or ".png")
+        {
+            using var source = new MemoryStream(bytes);
+            var webp = images.ToWebp(source, 1280);
+            if (webp is not null) { bytes = webp; extension = ".webp"; }
+        }
 
         var folder = Path.Combine(environment.WebRootPath, "images", "messages");
         Directory.CreateDirectory(folder);

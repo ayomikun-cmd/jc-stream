@@ -1,6 +1,14 @@
 @model Service
-@{ if (!string.IsNullOrWhiteSpace(Model.ThumbnailUrl)) ViewData["OgImage"] = Model.ThumbnailUrl; ViewData["Title"] = Model.Title; ViewData["Description"] = $"Watch or listen to {Model.Title}, a message from RCCG Jesus Covenant in Bodija, Ibadan."; var youtube = RecordingLinks.YouTubeEmbedUrl(Model.VideoRecordingUrl); }
-<section class="page-head"><a asp-action="Index">← Service archive</a><p class="eyebrow">@Model.StartsAtUtc.AddHours(1).ToString("dd MMMM yyyy") WAT · @(Model.Speaker?.Name ?? "RCCG Jesus Covenant")</p><h1>@Model.Title</h1>@if (!string.IsNullOrWhiteSpace(Model.Scripture)) { <p>@Model.Scripture</p> }</section>
+@inject IConfiguration Configuration
+@{
+ if (!string.IsNullOrWhiteSpace(Model.ThumbnailUrl)) ViewData["OgImage"] = Model.ThumbnailUrl;
+ ViewData["Title"] = Model.Title;
+ ViewData["Description"] = $"Watch or listen to {Model.Title}, a message from RCCG Jesus Covenant in Bodija, Ibadan.";
+ var youtube = RecordingLinks.YouTubeEmbedUrl(Model.VideoRecordingUrl);
+ var origin = CovenantMedia.Infrastructure.SiteOrigin.Resolve(Context.Request, Configuration);
+ var transcriptParagraphs = (Model.Transcript ?? "").Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
+<section class="page-head"><a asp-action="Index">← Service archive</a><p class="eyebrow">@Model.StartsAtUtc.AddHours(1).ToString("dd MMMM yyyy") WAT · @(Model.Speaker?.Name ?? "RCCG Jesus Covenant")</p><h1>@Model.Title</h1>@if (!string.IsNullOrWhiteSpace(Model.Scripture)) { <p>@Model.Scripture</p> }@if (transcriptParagraphs.Length > 0) { <p class="subtle"><a href="#transcript">Read the transcript</a></p> }</section>
 <section class="section playback"><div>
  @{
   // A recording can exist on both platforms. With both links set the page offers the same switch the live
@@ -59,3 +67,30 @@
  </div>
  @if (hasAudio) { <div data-message-mode-panel="listen" hidden="@(listenOnly ? "hidden" : null)"><div class="audio-detail"><h2>@(listenOnly ? "Listen only" : "Listen to the message")</h2><audio controls preload="none" data-player src="@Model.AudioRecordingUrl"></audio><p class="player-status" role="status"></p></div></div> }
  </div><aside><p class="eyebrow">@(Model.Series?.Title ?? "SERVICE MESSAGE")</p><h2>About this service</h2><p class="description">@Model.Description</p>@if (!string.IsNullOrWhiteSpace(Model.Speaker?.Biography)) { <h3>About the speaker</h3><p>@Model.Speaker.Biography</p> }</aside></section>
+@if (transcriptParagraphs.Length > 0)
+{
+ <section class="section transcript" id="transcript">
+  <div class="section-heading"><div><p class="eyebrow">THE MESSAGE IN WORD</p><h2>Read this message.</h2></div></div>
+  <div class="transcript-text">@foreach (var paragraph in transcriptParagraphs) { <p>@paragraph</p> }</div>
+  <p class="subtle">Transcript of “@Model.Title”@(string.IsNullOrWhiteSpace(Model.Speaker?.Name) ? "" : $", preached by {Model.Speaker.Name}") · @Model.StartsAtUtc.AddHours(1).ToString("dd MMMM yyyy").</p>
+ </section>
+}
+@{
+ // Search engines read a VideoObject so a message can appear with its poster in video results.
+ var videoThumbnail = string.IsNullOrWhiteSpace(Model.ThumbnailUrl) ? origin + "/images/worship-together.webp" : CovenantMedia.Infrastructure.SiteOrigin.Absolute(origin, Model.ThumbnailUrl);
+ var structured = new Dictionary<string, object?>
+ {
+  ["@context"] = "https://schema.org",
+  ["@type"] = "VideoObject",
+  ["name"] = Model.Title,
+  ["description"] = string.IsNullOrWhiteSpace(Model.Description) ? $"A message from {Model.Speaker?.Name ?? "RCCG Jesus Covenant"} at RCCG Jesus Covenant, Bodija, Ibadan." : Model.Description,
+  ["thumbnailUrl"] = videoThumbnail,
+  ["uploadDate"] = DateTime.SpecifyKind(Model.StartsAtUtc, DateTimeKind.Utc).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
+  ["publisher"] = new Dictionary<string, object?> { ["@type"] = "Organization", ["name"] = "RCCG Jesus Covenant", ["logo"] = new Dictionary<string, object?> { ["@type"] = "ImageObject", ["url"] = origin + "/images/rccg-logo-circle.png" } }
+ };
+ var embed = RecordingLinks.YouTubeEmbedUrl(Model.YouTubeRecordingUrl) ?? RecordingLinks.YouTubeEmbedUrl(Model.VideoRecordingUrl);
+ if (embed is not null) structured["embedUrl"] = embed;
+ else if (!string.IsNullOrWhiteSpace(Model.VideoRecordingUrl)) structured["contentUrl"] = CovenantMedia.Infrastructure.SiteOrigin.Absolute(origin, Model.VideoRecordingUrl);
+ if (!string.IsNullOrWhiteSpace(Model.AudioRecordingUrl)) structured["audio"] = new Dictionary<string, object?> { ["@type"] = "AudioObject", ["contentUrl"] = CovenantMedia.Infrastructure.SiteOrigin.Absolute(origin, Model.AudioRecordingUrl) };
+ <script type="application/ld+json">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(structured))</script>
+}

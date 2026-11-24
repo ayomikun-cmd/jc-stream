@@ -1,0 +1,33 @@
+@model CovenantMedia.Services.TrafficLog.Summary
+@{ViewData["Title"]="Site insights"; Layout="_AdminLayout"; var days=(int)ViewBag.Days; var busiest=Model.Days.Count==0?1:Math.Max(1,Model.Days.Max(d=>d.Views));}
+<section class="section editor">
+ <a asp-area="Admin" asp-controller="Services" asp-action="Index">← Media admin</a>
+ <h1>Site insights</h1>
+ <p>Anonymous, first-party counts kept on this server. No cookies, no IP addresses and no third-party script, so there is nothing to consent to. Views count page openings; listens count a visitor starting a player on a message page.</p>
+ <nav class="filters" aria-label="Reporting period"><a class="button @(days==7?"":"secondary")" asp-action="Index" asp-route-days="7">7 days</a><a class="button @(days==30?"":"secondary")" asp-action="Index" asp-route-days="30">30 days</a><a class="button @(days==90?"":"secondary")" asp-action="Index" asp-route-days="90">90 days</a></nav>
+ <div class="admin-groups">
+  <div class="admin-group"><h2>@Model.Views</h2><p>Page views in the last @days days</p></div>
+  <div class="admin-group"><h2>@Model.Plays</h2><p>Players started in the last @days days</p></div>
+  <div class="admin-group"><h2>@Model.Days.Count(d=>d.Views>0)</h2><p>Days with at least one visit</p></div>
+ </div>
+ @if (Model.Views == 0 && Model.Plays == 0)
+ { <p class="subtle">Nothing recorded yet. Visits appear here as soon as someone opens a public page.</p> }
+ else
+ {
+  <h2>Visits per day</h2>
+  <div class="traffic-chart" role="img" aria-label="Daily page views for the selected period">
+   @foreach (var day in Model.Days)
+   { <div class="traffic-day" title="@day.Date.ToString("ddd dd MMM") · @day.Views views · @day.Plays plays"><span style="height:@(Math.Max(2, day.Views * 100 / busiest))%"></span><small>@day.Date.ToString("dd")</small></div> }
+  </div>
+  <div class="admin-groups">
+   <div class="admin-group"><h2>Most opened pages</h2>
+    @if (Model.TopPages.Count == 0) { <p class="subtle">No page views recorded.</p> }
+    else { <table><thead><tr><th>Page</th><th>Views</th></tr></thead><tbody>@foreach (var row in Model.TopPages) { <tr><td>@row.Label</td><td>@row.Count</td></tr> }</tbody></table> }
+   </div>
+   <div class="admin-group"><h2>Most listened-to messages</h2>
+    @if (Model.TopListens.Count == 0) { <p class="subtle">No players started yet.</p> }
+    else { <table><thead><tr><th>Page</th><th>Listens</th></tr></thead><tbody>@foreach (var row in Model.TopListens) { <tr><td>@row.Label</td><td>@row.Count</td></tr> }</tbody></table> }
+   </div>
+  </div>
+ }
+</section>

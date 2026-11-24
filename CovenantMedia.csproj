@@ -12,8 +12,21 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
+    <PackageReference Include="SkiaSharp" Version="3.119.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="3.119.0" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <PackageReference Include="WebPush" Version="1.0.13" />
   </ItemGroup>
+
+  <!-- SkiaSharp loads a native library from runtimes/win-x64/native. The deploy uploads the app root
+       (not the runtimes tree), so put the Windows library next to the application DLL where Windows
+       looks for it first. Without it, image optimisation quietly keeps the original file. -->
+  <Target Name="CopySkiaNativeLibrary" AfterTargets="Publish">
+    <ItemGroup>
+      <SkiaNative Include="$(PublishDir)runtimes\win-x64\native\libSkiaSharp.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SkiaNative)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true"
+          Condition="Exists('%(SkiaNative.Identity)')" />
+  </Target>
 
 </Project>

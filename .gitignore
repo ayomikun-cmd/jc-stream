@@ -33,3 +33,8 @@ recovered-gallery/
 /CovenantMedia.dll
 /CovenantMedia.pdb
 /cd
+
+# Local backup archives (private content) and the uptime log
+backups/
+scripts/uptime.log
+App_Data/traffic/

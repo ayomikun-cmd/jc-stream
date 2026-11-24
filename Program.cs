@@ -36,6 +36,10 @@ builder.Services.AddHttpClient<CovenantMedia.Services.MessageAssistant>(client =
 builder.Services.AddHttpClient<CovenantMedia.Services.ReplayMetadataFetcher>(client => { client.Timeout = TimeSpan.FromSeconds(25); client.DefaultRequestHeaders.UserAgent.ParseAdd(CovenantMedia.Services.ReplayMetadataFetcher.UserAgent); });
 builder.Services.AddHttpClient<CovenantMedia.Services.RecordingLinkChecker>(client => { client.Timeout = TimeSpan.FromSeconds(15); client.DefaultRequestHeaders.UserAgent.ParseAdd(CovenantMedia.Services.ReplayMetadataFetcher.UserAgent); });
 builder.Services.AddSingleton<CovenantMedia.Services.RecordingPosterStore>();
+// Uploaded photos are re-encoded to WebP so a phone on mobile data downloads a card, not a camera original.
+builder.Services.AddSingleton<CovenantMedia.Services.ImageOptimizer>();
+// Anonymous first-party page/player counts; see Services/TrafficLog.cs.
+builder.Services.AddSingleton<CovenantMedia.Services.TrafficLog>();
 builder.Services.AddHttpClient<CovenantMedia.Services.ChurchAudioProbe>(client => { client.Timeout = TimeSpan.FromSeconds(3); client.DefaultRequestHeaders.UserAgent.ParseAdd("CovenantMedia-LiveCheck/1.0"); });
 builder.Services.AddRateLimiter(o => {
  o.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit=5, Window=TimeSpan.FromMinutes(1), QueueLimit=0 }));
@@ -190,7 +194,19 @@ app.MapGet("/recordings/{file}", (string file, CovenantMedia.Services.RecordingA
  var path = recordings.PathFor(CovenantMedia.Services.RecordingAudioStore.UrlPrefix + file);
  return path is null || !File.Exists(path) ? Results.NotFound() : Results.File(path, "audio/mpeg", enableRangeProcessing: true);
 });
+// A page view or a player start. Small, anonymous and same-origin only: nothing personal is stored.
+app.MapPost("/api/traffic", async (HttpContext context, CovenantMedia.Services.TrafficLog traffic) =>
+{
+ context.Response.Headers.CacheControl = "no-store";
+ if (context.Request.ContentLength > 2048) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+ if (!context.Request.HasJsonContentType()) return Results.BadRequest();
+ var payload = await context.Request.ReadFromJsonAsync<TrafficBeacon>();
+ if (payload is null) return Results.BadRequest();
+ traffic.Record(payload.Path, payload.Kind);
+ return Results.NoContent();
+});
 app.MapControllerRoute("areas", "{area:exists}/{controller=Services}/{action=Index}/{id?}");
 app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
 app.Run();
 public partial class Program {}
+public sealed record TrafficBeacon(string? Path, string? Kind);

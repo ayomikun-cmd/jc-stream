@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CovenantMedia.Areas.Admin.Controllers;
 
 [Area("Admin"), Authorize]
-public sealed class GalleryController(MediaDbContext db, GalleryStore store) : Controller
+public sealed class GalleryController(MediaDbContext db, GalleryStore store, ImageOptimizer images) : Controller
 {
     // Photos are uploaded one at a time by wwwroot/js/gallery-upload.js, which is what lets the page show a
     // progress bar and accept a whole event's photos. Upload stays as the no-JavaScript fallback.
@@ -118,7 +118,7 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store) : C
         if (album is not null && album.Photos.Count + photos.Count > MaxPhotosPerAlbum)
             return (album.Id, $"An album can contain up to {MaxPhotosPerAlbum} photos.", 0, false);
 
-        var prepared = new List<(IFormFile File, string Extension)>();
+        var prepared = new List<(IFormFile File, string Extension, byte[] Bytes)>();
         foreach (var photo in photos)
         {
             if (photo.Length is < 12 or > MaxPhotoBytes)
@@ -129,7 +129,17 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store) : C
             string? extension = header[0] == 255 && header[1] == 216 && header[2] == 255 ? ".jpg" : header.Take(8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) ? ".png" : null;
             if (extension is null)
                 return (album?.Id, $"{photo.FileName} is not a JPEG or PNG. Convert HEIC photos before uploading.", 0, false);
-            prepared.Add((photo, extension));
+            // Downscale and re-encode once, on the way in, so neither the gallery page nor a phone pays for
+            // the camera's original size. A file the encoder cannot read is stored as it arrived.
+            byte[] bytes;
+            using (var buffer = new MemoryStream())
+            {
+                await using var source = photo.OpenReadStream();
+                await source.CopyToAsync(buffer);
+                bytes = buffer.ToArray();
+            }
+            var webp = images.ToWebp(new MemoryStream(bytes), 1920);
+            prepared.Add((photo, webp is null ? extension : ".webp", webp ?? bytes));
         }
 
         var newAlbum = album is null;
@@ -146,8 +156,7 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store) : C
                 var item = prepared[i];
                 var photo = new GalleryPhoto { AlbumId = album.Id, File = Guid.NewGuid().ToString("N") + item.Extension, Caption = "", AltText = "", SortOrder = firstSortOrder + i };
                 addedPhotos.Add(photo);
-                await using var output = System.IO.File.Create(store.PhotoPath(photo));
-                await item.File.CopyToAsync(output);
+                await System.IO.File.WriteAllBytesAsync(store.PhotoPath(photo), item.Bytes);
             }
             album.Photos.AddRange(addedPhotos);
             if (string.IsNullOrWhiteSpace(album.CoverPhotoId)) album.CoverPhotoId = addedPhotos[0].Id;
@@ -204,6 +213,36 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store) : C
         await db.SaveChangesAsync();
         TempData["Notice"] = $"Recovered {album.Photos.Count} photo(s) into a new published album, \"Recovered photos\"."
             + (missing > 0 ? $" {missing} other gallery entries still have no file on disk." : "");
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>Re-encodes photos uploaded before WebP, shrinking what visitors download without touching captions.</summary>
+    [HttpPost]
+    public async Task<IActionResult> OptimizeExisting()
+    {
+        var photos = await db.GalleryPhotos.Where(photo => !photo.Seed).ToListAsync();
+        var optimised = 0;
+        long saved = 0;
+        foreach (var photo in photos)
+        {
+            var current = store.PhotoPath(photo);
+            if (!System.IO.File.Exists(current) || Path.GetExtension(current).Equals(".webp", StringComparison.OrdinalIgnoreCase)) continue;
+            byte[] original;
+            try { original = await System.IO.File.ReadAllBytesAsync(current); } catch (IOException) { continue; }
+            var webp = images.ToWebp(new MemoryStream(original), 1920);
+            if (webp is null || webp.Length >= original.Length) continue;
+            var newName = Path.GetFileNameWithoutExtension(photo.File) + ".webp";
+            var target = Path.Combine(store.DirectoryPath, newName);
+            await System.IO.File.WriteAllBytesAsync(target, webp);
+            photo.File = newName;
+            if (!string.Equals(current, target, StringComparison.OrdinalIgnoreCase)) System.IO.File.Delete(current);
+            saved += original.Length - webp.Length;
+            optimised++;
+        }
+        if (optimised > 0) await db.SaveChangesAsync();
+        TempData["Notice"] = optimised == 0
+            ? "Every gallery photo is already in the smaller WebP format."
+            : $"Optimised {optimised} photo(s), saving {saved / 1_000_000d:0.0} MB of downloads.";
         return RedirectToAction(nameof(Index));
     }
 
