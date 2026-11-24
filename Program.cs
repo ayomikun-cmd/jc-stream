@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using System.Threading.RateLimiting;
 using WebPush;
 var builder = WebApplication.CreateBuilder(args);
+// Unpacks skia-native.zip before any SkiaSharp call; see Infrastructure/NativeSkiaLibrary.cs.
+CovenantMedia.Infrastructure.NativeSkiaLibrary.Install(builder.Environment.ContentRootPath);
 builder.Services.AddControllersWithViews(o => { o.Filters.Add(new Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute()); o.Filters.Add(new CovenantMedia.Infrastructure.AdminSessionRecoveryFilter()); });
 builder.Services.AddDbContext<MediaDbContext>(o => o.UseSqlServer(builder.Configuration.GetConnectionString("MediaDatabase"), sql => sql.UseCompatibilityLevel(120)));
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o => {

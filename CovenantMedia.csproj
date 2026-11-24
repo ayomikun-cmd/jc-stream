@@ -18,15 +18,23 @@
     <PackageReference Include="WebPush" Version="1.0.13" />
   </ItemGroup>
 
-  <!-- SkiaSharp loads a native library from runtimes/win-x64/native. The deploy uploads the app root
-       (not the runtimes tree), so put the Windows library next to the application DLL where Windows
-       looks for it first. Without it, image optimisation quietly keeps the original file. -->
-  <Target Name="CopySkiaNativeLibrary" AfterTargets="Publish">
+  <!-- SkiaSharp loads a native library from runtimes/win-x64/native, and the deploy uploads the app root
+       rather than the runtimes tree. The host aborts large raw DLL uploads, so the library is published as
+       skia-native.zip and unpacked into App_Data at start-up (see Infrastructure/NativeSkiaLibrary.cs). -->
+  <Target Name="PackSkiaNativeLibrary" AfterTargets="Publish">
+    <PropertyGroup>
+      <SkiaZipStage>$(BaseIntermediateOutputPath)skia-zip\</SkiaZipStage>
+    </PropertyGroup>
     <ItemGroup>
       <SkiaNative Include="$(PublishDir)runtimes\win-x64\native\libSkiaSharp.dll" />
     </ItemGroup>
-    <Copy SourceFiles="@(SkiaNative)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true"
+    <Copy SourceFiles="@(SkiaNative)" DestinationFolder="$(SkiaZipStage)" SkipUnchangedFiles="false"
           Condition="Exists('%(SkiaNative.Identity)')" />
+    <ZipDirectory SourceDirectory="$(SkiaZipStage)" DestinationFile="$(PublishDir)skia-native.zip" Overwrite="true"
+                  Condition="Exists('$(SkiaZipStage)libSkiaSharp.dll')" />
+    <!-- A raw copy from an earlier build would be uploaded again and rejected by the host. A local process
+         (file sync or scanning) sometimes holds it, so this cleanup never fails the publish. -->
+    <Delete Files="$(PublishDir)libSkiaSharp.dll" ContinueOnError="WarnAndContinue" />
   </Target>
 
 </Project>

@@ -276,11 +276,14 @@ try {
         # part of a deploy, even with -FullPublish
         $neverUpload = @('appsettings.json', 'appsettings.Development.json',
             'appsettings.Production.json', 'web.config', 'app_offline.htm',
-            'host-credentials.ps1', 'host-credentials.example.ps1')
+            'host-credentials.ps1', 'host-credentials.example.ps1',
+            # The host aborts a raw upload of this DLL; skia-native.zip carries it instead.
+            'libSkiaSharp.dll')
         if ($FullPublish) {
             foreach ($f in Get-ChildItem -Path $sourceDllDir -File) {
                 if ($f.Name -like 'CovenantMedia.dll' -or $f.Name -like 'CovenantMedia.pdb') { continue }
-                if ($f.Extension -eq '.zip') { continue }
+                # skia-native.zip carries the native image library (the host rejects the raw DLL).
+                if ($f.Extension -eq '.zip' -and $f.Name -ne 'skia-native.zip') { continue }
                 if ($neverUpload -contains $f.Name) { continue }
                 [void]$files.Add(@{ Local = $f.FullName; Remote = $f.Name })
             }
@@ -535,7 +538,9 @@ try {
         else {
             $protectedNames = @('appsettings.json', 'appsettings.Development.json',
                 'appsettings.Production.json', 'web.config', 'app_offline.htm',
-                'dotnet-tools.json', 'host-credentials.ps1', 'host-credentials.example.ps1')
+                'dotnet-tools.json', 'host-credentials.ps1', 'host-credentials.example.ps1',
+                # The app unpacks this at start-up; it must survive a normal deploy too.
+                'skia-native.zip')
             $shippedNames = @{}
             foreach ($f in $files) {
                 if ($f.Remote -notlike "$webRootName/*") { $shippedNames[$f.Remote.ToLowerInvariant()] = $true }
