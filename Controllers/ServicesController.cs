@@ -50,13 +50,14 @@ public class ServicesController(MediaDbContext db) : Controller
  {
   if (id is null)
   {
+   // Filter and order before the projection: a record built in SQL cannot be filtered on its own Count.
    var series=await db.Series.AsNoTracking()
+    .Where(s=>s.Services.Any(x=>x.IsPublished && !x.IsLive))
     .Select(s=>new SeriesSummary(s.Id,s.Title,s.Description,
      s.Services.Count(x=>x.IsPublished && !x.IsLive),
      s.Services.Where(x=>x.IsPublished && !x.IsLive).Max(x=>(DateTime?)x.StartsAtUtc)))
-    .Where(x=>x.Count>0)
-    .OrderByDescending(x=>x.LatestUtc).ThenBy(x=>x.Title).ToListAsync();
-   return View(series);
+    .ToListAsync();
+   return View(series.OrderByDescending(x=>x.LatestUtc).ThenBy(x=>x.Title).ToList());
   }
   var current=await db.Series.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==id.Value);
   if (current is null) return NotFound();
