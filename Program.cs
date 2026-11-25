@@ -187,7 +187,10 @@ app.MapGet("/health", async (MediaDbContext db, CovenantMedia.Infrastructure.Sch
   database = canReach ? "ok" : "unreachable",
   schema = !canReach ? "unknown" : schema.IsCurrent == true ? "current" : "error",
   pendingMigrations = schema.PendingCount,
-  note = schema.Reason
+  note = schema.Reason,
+  // "unavailable" means photos are stored in their original format; see Infrastructure/NativeSkiaLibrary.cs.
+  imageLibrary = CovenantMedia.Infrastructure.NativeSkiaLibrary.UnavailableReason is null ? "ok" : "unavailable",
+  imageNote = CovenantMedia.Infrastructure.NativeSkiaLibrary.UnavailableReason
  }, statusCode: healthy ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
 });
 // Serves uploaded sermon audio. Range processing keeps seeking inside the admin and public players working.
