@@ -338,8 +338,15 @@ try {
         function Invoke-Remote {
             param([string[]]$CurlArgs)
             $all = @('-K', $script:curlConfig) + $CurlArgs
-            & curl.exe @all 2>&1 | Out-Null
-            return $LASTEXITCODE
+            # curl writes a protocol failure to stderr, and with $ErrorActionPreference = 'Stop' PowerShell turns
+            # that into a terminating error. A best-effort delete of a file that is already gone answers 550, so
+            # callers have to act on the exit code alone; the message must not abort the deploy.
+            $previous = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            $code = 0
+            try { & curl.exe @all 2>$null | Out-Null; $code = $LASTEXITCODE }
+            finally { $ErrorActionPreference = $previous }
+            return $code
         }
 
         function Send-File {
