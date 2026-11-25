@@ -7,18 +7,16 @@ using CovenantMedia.Services;
 using System.Security.Cryptography;
 using System.Text;
 namespace CovenantMedia.Controllers;
-public class LiveController(MediaDbContext db, IConfiguration configuration, LivePushNotificationService pushNotifications, ChurchAudioProbe audioProbe) : Controller
+public class LiveController(MediaDbContext db, IConfiguration configuration, LivePushNotificationService pushNotifications, ChurchAudioProbe audioProbe, LiveServiceResolver live) : Controller
 {
  private void SetNextService() { var next=CovenantMedia.Services.UpcomingServiceScheduler.Next(DateTime.UtcNow); ViewBag.NextServiceUtc=new DateTimeOffset(next.StartsAtUtc,TimeSpan.Zero); ViewBag.NextServiceName=next.Name; }
  [HttpGet]
  [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
  public async Task<IActionResult> Status()
  {
-  var nowUtc = DateTime.UtcNow;
-  var service = await db.Services.AsNoTracking().Where(x => x.IsPublished && x.IsLive && x.StartsAtUtc <= nowUtc && x.StartsAtUtc >= nowUtc.AddHours(-5))
-   .OrderByDescending(x => x.StartsAtUtc).Select(x => new { x.Id, x.Title, x.StartsAtUtc })
-   .FirstOrDefaultAsync();
-  return Json(new { isLive = service != null, title = service?.Title, liveToken = service == null ? null : $"{service.Id}:{service.StartsAtUtc.Ticks}", watchUrl = Url.Action(nameof(Watch), "Live"), listenUrl = Url.Action(nameof(Listen), "Live") });
+  var state = await live.ResolveAsync(DateTime.UtcNow);
+  var service = state.Service;
+  return Json(new { isLive = service != null, title = service?.Title, scheduled = state.FromSchedule, liveToken = service == null ? null : $"{service.Id}:{service.StartsAtUtc.Ticks}", watchUrl = Url.Action(nameof(Watch), "Live"), listenUrl = Url.Action(nameof(Listen), "Live") });
  }
  [HttpGet]
  [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -60,13 +58,15 @@ public class LiveController(MediaDbContext db, IConfiguration configuration, Liv
   if (existing is not null) { db.PushSubscriptions.Remove(existing); await db.SaveChangesAsync(cancellationToken); }
   return Ok(new { subscribed = false });
  }
- public async Task<IActionResult> Watch() { SetNextService(); var nowUtc=DateTime.UtcNow; var service=await db.Services.AsNoTracking().Include(x=>x.Speaker).SingleOrDefaultAsync(x=>x.IsPublished && x.IsLive && x.StartsAtUtc<=nowUtc && x.StartsAtUtc>=nowUtc.AddHours(-5)); await SetOfflineFallback(); return service?.AudioOnly==true ? RedirectToAction(nameof(Listen)) : View("Live",service); }
+ public async Task<IActionResult> Watch() { SetNextService(); var state=await live.ResolveAsync(DateTime.UtcNow); ViewBag.ScheduleLive=state.FromSchedule; ViewBag.ScheduleName=state.ScheduleName; await SetOfflineFallback(state.Service?.Id); return state.Service?.AudioOnly==true ? RedirectToAction(nameof(Listen)) : View("Live",state.Service); }
  public async Task<IActionResult> Listen(string? source)
  {
-  SetNextService(); ViewBag.VideoAudio = source == "video"; ViewBag.Audio = true; await SetOfflineFallback();
-  var nowUtc = DateTime.UtcNow;
-  var service = await db.Services.AsNoTracking().Include(x => x.Speaker)
-   .SingleOrDefaultAsync(x => x.IsPublished && x.IsLive && x.StartsAtUtc <= nowUtc && x.StartsAtUtc >= nowUtc.AddHours(-5));
+  SetNextService(); ViewBag.VideoAudio = source == "video"; ViewBag.Audio = true;
+  var state = await live.ResolveAsync(DateTime.UtcNow);
+  var service = state.Service;
+  ViewBag.ScheduleLive = state.FromSchedule;
+  ViewBag.ScheduleName = state.ScheduleName;
+  await SetOfflineFallback(service?.Id);
   var churchAudio = (await db.SiteSettings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == 1))?.ChurchLiveAudioUrl;
   ViewBag.ChurchAudioUrl = churchAudio;
   // The church-wide mount is only the fallback for a service without an audio URL of its own, so it is
@@ -78,7 +78,7 @@ public class LiveController(MediaDbContext db, IConfiguration configuration, Liv
  }
  // Recorded services, newest first. Only services with a recording are offered as a replay here;
  // everything published (recorded or not) still appears under Messages.
- private async Task SetOfflineFallback() { ViewBag.LatestRecordings=await db.Services.AsNoTracking().Include(x=>x.Speaker).Include(x=>x.Series).Where(x=>x.IsPublished && !x.IsLive && (x.VideoRecordingUrl!=null || x.FacebookRecordingUrl!=null || x.YouTubeRecordingUrl!=null || x.AudioRecordingUrl!=null)).OrderByDescending(x=>x.StartsAtUtc).Take(3).ToListAsync(); }
+ private async Task SetOfflineFallback(int? excludeServiceId = null) { ViewBag.LatestRecordings=await db.Services.AsNoTracking().Include(x=>x.Speaker).Include(x=>x.Series).Where(x=>x.IsPublished && !x.IsLive && (excludeServiceId==null || x.Id!=excludeServiceId.Value) && (x.VideoRecordingUrl!=null || x.FacebookRecordingUrl!=null || x.YouTubeRecordingUrl!=null || x.AudioRecordingUrl!=null)).OrderByDescending(x=>x.StartsAtUtc).Take(3).ToListAsync(); }
 
  private static bool IsTrustedPushEndpoint(Uri endpoint)
  {

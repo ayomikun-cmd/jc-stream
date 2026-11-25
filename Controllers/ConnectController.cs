@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CovenantMedia.Controllers;
 
 [Route("Connect")]
-public sealed class ConnectController(MediaDbContext db, CovenantMedia.Services.VisitorNotificationService notifications) : Controller
+public sealed class ConnectController(MediaDbContext db, CovenantMedia.Services.TeamNotifier notifications) : Controller
 {
     [HttpGet("NewHere")]
     public IActionResult NewHere(bool prayer = false) => View(new NewHereInput { HasPrayerRequest = prayer });
@@ -27,7 +27,7 @@ public sealed class ConnectController(MediaDbContext db, CovenantMedia.Services.
             WantsMembershipInformation = input.WantsMembershipInformation, CreatedUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync();
-        await notifications.SendNewRequestAlertAsync();
+        await notifications.SendNewRequestAsync();
         return RedirectToAction(nameof(Thanks));
     }
 
@@ -46,7 +46,7 @@ public sealed class ConnectController(MediaDbContext db, CovenantMedia.Services.
             HasPrayerRequest = true, CreatedUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync();
-        await notifications.SendNewRequestAlertAsync();
+        await notifications.SendNewRequestAsync();
         return RedirectToAction(nameof(Thanks));
     }
 

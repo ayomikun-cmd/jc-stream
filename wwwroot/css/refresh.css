@@ -1395,3 +1395,24 @@ body.has-audio-dock { padding-bottom: 112px; }
   .audio-dock { bottom: calc(72px + env(safe-area-inset-bottom)); }
   body.has-audio-dock { padding-bottom: 190px; }
 }
+
+/* ---------- 25. Sharing, series pages and archive neighbours ---------- */
+.share-band { padding-top: 18px; padding-bottom: 0; }
+.share-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.share-label { color: var(--muted); font-size: 10.5px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+.share-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 12.5px; font-weight: 650; text-decoration: none; }
+.share-button:hover, .share-button:focus-visible { border-color: var(--primary); color: var(--primary); }
+.share-button.is-whatsapp { background: #25d366; border-color: #25d366; color: #04331a; }
+.share-button.is-whatsapp:hover, .share-button.is-whatsapp:focus-visible { background: #1fbe5a; border-color: #1fbe5a; color: #04331a; }
+.live-auto-note { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--line); border-left: 3px solid var(--primary); border-radius: 10px; background: var(--soft); color: var(--muted); font-size: 12.5px; }
+.archive-neighbours { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); padding-top: 0; }
+.archive-neighbours a { display: block; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); }
+.archive-neighbours a:hover { border-color: var(--primary); }
+.archive-neighbours small { display: block; margin-bottom: 6px; color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+.archive-neighbours strong { font-size: 15px; }
+.series-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.series-card { display: block; padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); }
+.series-card:hover { border-color: var(--primary); }
+.series-card h3 { margin: 0 0 6px; font-size: 20px; }
+.series-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.series-card span { display: inline-block; margin-top: 12px; color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }

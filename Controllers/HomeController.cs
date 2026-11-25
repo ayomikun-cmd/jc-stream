@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Diagnostics;
 namespace CovenantMedia.Controllers;
-public class HomeController(MediaDbContext db) : Controller
+public class HomeController(MediaDbContext db, CovenantMedia.Services.LiveServiceResolver live) : Controller
 {
  private static PastorProfile DefaultPastor() => new()
  {
@@ -17,15 +17,19 @@ public class HomeController(MediaDbContext db) : Controller
 
  public async Task<IActionResult> Index()
  {
-  var next = CovenantMedia.Services.UpcomingServiceScheduler.Next(DateTime.UtcNow);
-  // An event stays listed until it ends, or for 3 hours after it starts when no end time is set.
   var nowUtc = DateTime.UtcNow;
+  var next = CovenantMedia.Services.UpcomingServiceScheduler.Next(nowUtc);
+  // Live comes from the media team's switch, or from the weekly schedule when nobody pressed it; see
+  // Services/LiveServiceResolver.cs. A service shown live that way must not also appear as a recording.
+  var liveState = await live.ResolveAsync(nowUtc);
   ViewBag.NextServiceName = next.Name;
-  ViewBag.InProgressName = CovenantMedia.Services.UpcomingServiceScheduler.InProgress(DateTime.UtcNow)?.Name;
+  ViewBag.InProgressName = CovenantMedia.Services.UpcomingServiceScheduler.InProgress(nowUtc)?.Name;
+  ViewBag.ScheduleLive = liveState.FromSchedule;
   ViewBag.NextServiceUtc = new DateTimeOffset(next.StartsAtUtc, TimeSpan.Zero).ToString("O");
+  var liveId = liveState.Service?.Id;
  return View(new HomeViewModel {
-   LiveService=await db.Services.AsNoTracking().Where(x=>x.IsPublished && x.IsLive && x.StartsAtUtc<=DateTime.UtcNow && x.StartsAtUtc>=DateTime.UtcNow.AddHours(-5)).SingleOrDefaultAsync(),
-   Recordings=await db.Services.AsNoTracking().Include(x=>x.Speaker).Include(x=>x.Series).Where(x=>x.IsPublished && !x.IsLive).OrderByDescending(x=>x.StartsAtUtc).Take(3).ToListAsync(),
+   LiveService=liveState.Service,
+   Recordings=await db.Services.AsNoTracking().Include(x=>x.Speaker).Include(x=>x.Series).Where(x=>x.IsPublished && !x.IsLive && (liveId == null || x.Id != liveId)).OrderByDescending(x=>x.StartsAtUtc).Take(3).ToListAsync(),
    Events=await db.EventAnnouncements.AsNoTracking().Where(x=>x.IsPublished && (x.EndsAtUtc ?? x.StartsAtUtc.AddHours(3)) >= nowUtc).OrderBy(x=>x.StartsAtUtc).Take(3).ToListAsync(),
    Pastor=await db.PastorProfiles.AsNoTracking().OrderBy(x=>x.Id).FirstOrDefaultAsync() ?? DefaultPastor()
   });

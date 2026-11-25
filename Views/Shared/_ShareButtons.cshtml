@@ -1,0 +1,15 @@
+@using CovenantMedia.Infrastructure
+@inject IConfiguration Configuration
+@{
+    // The page's own title and address, so a member shares exactly what they are looking at.
+    var title = ViewData["Title"] as string ?? "RCCG Jesus Covenant";
+    var origin = SiteOrigin.Resolve(Context.Request, Configuration);
+    var url = origin + Context.Request.Path + Context.Request.QueryString;
+    var whatsapp = "https://wa.me/?text=" + Uri.EscapeDataString($"{title} — RCCG Jesus Covenant\n{url}");
+    var facebook = "https://www.facebook.com/sharer/sharer.php?u=" + Uri.EscapeDataString(url);
+}
+<div class="share-row">
+    <span class="share-label">Share</span>
+    <a class="share-button is-whatsapp" href="@whatsapp" target="_blank" rel="noopener">Share on WhatsApp</a>
+    <a class="share-button" href="@facebook" target="_blank" rel="noopener">Facebook</a>
+</div>

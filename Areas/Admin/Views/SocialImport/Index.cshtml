@@ -1,0 +1,152 @@
+@model List<SocialImportPhoto>
+@using CovenantMedia.Models
+@using CovenantMedia.Services
+@{
+    ViewData["Title"] = "Social photo import";
+    Layout = "_AdminLayout";
+    var setup = (SocialImportSetup)ViewBag.Setup;
+    var lastRun = ViewBag.LastRun as SocialImportRun;
+    var albums = ViewBag.Albums as List<GalleryAlbum> ?? [];
+    var reviewed = ViewBag.Reviewed as List<SocialImportPhoto> ?? [];
+}
+<section class="section editor">
+    <a asp-area="Admin" asp-controller="Services" asp-action="Index">← Media admin</a>
+    <h1>Photos from Facebook &amp; Instagram</h1>
+    <p>The site checks the church's Facebook Page and Instagram account on a timer and downloads new photos here. Nothing appears in the public gallery until you approve it. Rejected photos are remembered, so they are not offered again.</p>
+
+    <div class="admin-groups">
+        <div class="admin-group">
+            <h2>Collection</h2>
+            <p><strong>@(setup.Enabled ? "Switched on" : "Switched off")</strong> · checks every @setup.PollMinutes minute(s)</p>
+            <p>Facebook: @(setup.FacebookReady ? $"page {setup.FacebookPageId} connected" : "not connected")<br/>
+               Instagram: @(setup.InstagramReady ? $"account {setup.InstagramUserId} connected" : "not connected")</p>
+            <form asp-action="CheckNow" method="post"><button class="button" type="submit">Check for new photos now</button></form>
+        </div>
+        <div class="admin-group">
+            <h2>Last check</h2>
+            @if (lastRun is null)
+            {
+                <p>No check has run yet in this session.</p>
+            }
+            else
+            {
+                <p><strong>@lastRun.AtUtc.AddHours(1).ToString("dd MMM yyyy · h:mm tt") WAT</strong><br/>@lastRun.Note</p>
+                <p>@lastRun.Found found · @lastRun.Added added · @lastRun.AlreadyKnown already reviewed · @lastRun.DownloadFailures not downloaded</p>
+            }
+        </div>
+    </div>
+
+    @if (!setup.Enabled || (!setup.FacebookReady && !setup.InstagramReady))
+    {
+        <div class="notice" role="status">
+            <strong>To start collecting photos</strong>, set these variables on the host (they are kept out of the repository and out of the site's files):
+            <ul>
+                <li><code>SocialImport__Enabled</code> = <code>true</code></li>
+                <li><code>SocialImport__FacebookPageId</code> and <code>SocialImport__FacebookAccessToken</code> — a Page access token with <code>pages_read_engagement</code> and <code>pages_show_list</code>.</li>
+                <li><code>SocialImport__InstagramUserId</code> and <code>SocialImport__InstagramAccessToken</code> — the Instagram Business account id and a token with <code>instagram_basic</code>.</li>
+                <li><code>SocialImport__PollMinutes</code> — optional, 180 by default (minimum 5).</li>
+            </ul>
+            Tokens are created in the Meta app dashboard; they are never entered on this page.
+        </div>
+    }
+</section>
+
+<section class="section">
+    <h2>Waiting for approval (@Model.Count)</h2>
+    @if (Model.Count == 0)
+    {
+        <p>No photos are waiting. Use “Check for new photos now” after posting to Facebook or Instagram.</p>
+    }
+    else
+    {
+        <form asp-action="ApproveAll" method="post" data-confirm="Approve every waiting photo into the album you choose?">
+            <label>Approve all into
+                <select name="albumId">
+                    <option value="">A new album</option>
+                    @foreach (var album in albums)
+                    {
+                        <option value="@album.Id">@album.Title</option>
+                    }
+                </select>
+            </label>
+            <label>New album title (only when approving into a new album)
+                <input name="title" maxlength="120" placeholder="e.g. November thanksgiving service"/>
+            </label>
+            <button class="button secondary" type="submit">Approve all waiting photos</button>
+        </form>
+
+        @foreach (var photo in Model)
+        {
+            <article class="gallery-album">
+                <h2>@SocialImportSource.Label(photo.Source)</h2>
+                <p>Posted @photo.PostedUtc.AddHours(1).ToString("dd MMM yyyy · h:mm tt") WAT
+                    @if (!string.IsNullOrWhiteSpace(photo.Permalink))
+                    {
+                        <text> · </text><a href="@photo.Permalink" rel="noopener noreferrer" target="_blank">Open the original post</a>
+                    }
+                </p>
+                <div class="gallery-grid">
+                    <figure>
+                        <img src="@Url.Action("Preview", "SocialImport", new { area = "Admin", id = photo.Id })" alt="Photo waiting for approval" loading="lazy" width="640" height="480"/>
+                        <figcaption>@photo.Caption</figcaption>
+                    </figure>
+                </div>
+                <form asp-action="Approve" method="post">
+                    <input type="hidden" name="id" value="@photo.Id"/>
+                    <label>Approve into
+                        <select name="albumId">
+                            <option value="">A new album</option>
+                            @foreach (var album in albums)
+                            {
+                                <option value="@album.Id">@album.Title</option>
+                            }
+                        </select>
+                    </label>
+                    <label>New album title (only for a new album)
+                        <input name="title" maxlength="120" placeholder="@SocialImportSource.Label(photo.Source) photos · @photo.PostedUtc.ToString("dd MMM yyyy")"/>
+                    </label>
+                    <label>Caption and alt text (optional)
+                        <textarea name="caption" rows="2" maxlength="300">@photo.Caption</textarea>
+                    </label>
+                    <button class="button" type="submit">Approve photo</button>
+                </form>
+                <form asp-action="Reject" method="post" data-confirm="Reject this photo? It will not be collected again.">
+                    <input type="hidden" name="id" value="@photo.Id"/>
+                    <button class="button danger" type="submit">Reject photo</button>
+                </form>
+            </article>
+        }
+    }
+</section>
+
+@if (reviewed.Count > 0)
+{
+    <section class="section">
+        <h2>Recently reviewed</h2>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Source</th><th>Posted</th><th>Decision</th><th>Album</th></tr></thead>
+                <tbody>
+                @foreach (var item in reviewed)
+                {
+                    <tr>
+                        <td>@SocialImportSource.Label(item.Source)</td>
+                        <td>@item.PostedUtc.AddHours(1).ToString("dd MMM yyyy · h:mm tt")</td>
+                        <td>@(item.Status == SocialImportStatus.Approved ? "Approved" : "Rejected")</td>
+                        <td>
+                            @if (item.Status == SocialImportStatus.Approved && item.AlbumId is not null)
+                            {
+                                <a asp-area="Admin" asp-controller="Gallery" asp-action="Index">View gallery →</a>
+                            }
+                            else
+                            {
+                                <span>—</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}

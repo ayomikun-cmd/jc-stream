@@ -30,6 +30,8 @@
         @if (Model?.AudioOnly != true) { <a class="@(!audio ? "selected" : "")" asp-action="Watch"><church-icon name="play" /> Watch video</a> }
         <a class="@(audio ? "selected" : "")" asp-action="Listen"><church-icon name="headphones" /> Listen live</a>
     </div>
+    <partial name="_ShareButtons" />
+    @if (ViewBag.ScheduleLive == true) { <p class="live-auto-note">This is a scheduled service time, so the page opened by itself. It closes when the service window ends.</p> }
     <div class="live-notification-optin"><div><strong>Get a live service alert</strong><p>Tap the button, then choose Allow when your browser asks. You can change this device’s alert settings at any time.</p><p class="subtle" data-live-notification-status role="status">Notifications are off.</p></div><button class="button secondary" type="button" data-live-notifications>Notify me when live</button>@Html.AntiForgeryToken()</div>
     @if (showAudioStage)
     {

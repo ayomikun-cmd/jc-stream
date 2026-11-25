@@ -27,7 +27,10 @@ builder.Services.AddSingleton<CovenantMedia.Services.RecordingAudioStore>();
 // A full service recording is larger than the 30 MB multipart default, so raise both form and request limits.
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = CovenantMedia.Services.RecordingAudioStore.MaxBytes);
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = CovenantMedia.Services.RecordingAudioStore.UploadLimitBytes);
-builder.Services.AddScoped<CovenantMedia.Services.VisitorNotificationService>();
+// Optional SMTP to the church team: new requests, new testimonies and broken replay links; see TeamNotifier.
+builder.Services.AddScoped<CovenantMedia.Services.TeamNotifier>();
+// Decides the live state, including the schedule fallback when nobody pressed Go live.
+builder.Services.AddScoped<CovenantMedia.Services.LiveServiceResolver>();
 builder.Services.Configure<CovenantMedia.Services.LivePushOptions>(builder.Configuration.GetSection(CovenantMedia.Services.LivePushOptions.SectionName));
 builder.Services.AddScoped<CovenantMedia.Services.LivePushNotificationService>();
 builder.Services.AddHttpClient<CovenantMedia.Services.MessageAssistant>(client => client.Timeout = TimeSpan.FromMinutes(5));
@@ -40,6 +43,13 @@ builder.Services.AddHttpClient<CovenantMedia.Services.RecordingLinkChecker>(clie
 builder.Services.AddSingleton<CovenantMedia.Services.RecordingPosterStore>();
 // Uploaded photos are re-encoded to WebP so a phone on mobile data downloads a card, not a camera original.
 builder.Services.AddSingleton<CovenantMedia.Services.ImageOptimizer>();
+// Collects new Facebook Page and Instagram photos for review; nothing reaches the gallery without approval.
+builder.Services.Configure<CovenantMedia.Services.SocialImportOptions>(builder.Configuration.GetSection(CovenantMedia.Services.SocialImportOptions.SectionName));
+builder.Services.AddHttpClient(CovenantMedia.Services.SocialImporter.ClientName, client => { client.Timeout = TimeSpan.FromMinutes(2); client.DefaultRequestHeaders.UserAgent.ParseAdd("CovenantMedia-SocialImport/1.0"); });
+builder.Services.AddSingleton<CovenantMedia.Services.SocialImporter>();
+builder.Services.AddHostedService<CovenantMedia.Services.SocialImportWorker>();
+// Tests published replay links every few hours and emails the team when one stops playing.
+builder.Services.AddHostedService<CovenantMedia.Services.ReplayLinkWatchdog>();
 // Anonymous first-party page/player counts; see Services/TrafficLog.cs.
 builder.Services.AddSingleton<CovenantMedia.Services.TrafficLog>();
 builder.Services.AddHttpClient<CovenantMedia.Services.ChurchAudioProbe>(client => { client.Timeout = TimeSpan.FromSeconds(3); client.DefaultRequestHeaders.UserAgent.ParseAdd("CovenantMedia-LiveCheck/1.0"); });

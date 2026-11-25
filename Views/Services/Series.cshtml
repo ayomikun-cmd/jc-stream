@@ -1,0 +1,33 @@
+@model List<CovenantMedia.Controllers.SeriesSummary>
+@{
+    ViewData["Title"] = "Message series";
+    ViewData["Description"] = "Browse RCCG Jesus Covenant messages by teaching series.";
+}
+<section class="page-head">
+    <a asp-action="Index">← All messages</a>
+    <p class="eyebrow">THE ARCHIVE BY SERIES</p>
+    <h1>Message series.</h1>
+    <p>Follow a theme from its first message to its latest.</p>
+</section>
+<section class="section">
+    @if (Model.Count == 0)
+    {
+        <div class="empty"><h2>No series have published messages yet.</h2><p>Series appear here once a message in one is published.</p><a class="button secondary" asp-action="Index">Browse messages</a></div>
+    }
+    else
+    {
+        <div class="series-grid">
+            @foreach (var series in Model)
+            {
+                <a class="series-card" asp-action="Series" asp-route-id="@series.Id">
+                    <h3>@series.Title</h3>
+                    @if (!string.IsNullOrWhiteSpace(series.Description))
+                    {
+                        <p>@series.Description</p>
+                    }
+                    <span>@series.Count message@(series.Count == 1 ? "" : "s")@(series.LatestUtc is DateTime latest ? $" · latest {latest.AddHours(1):dd MMM yyyy}" : "")</span>
+                </a>
+            }
+        </div>
+    }
+</section>

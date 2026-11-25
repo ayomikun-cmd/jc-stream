@@ -34,6 +34,7 @@ public sealed class SeoController(MediaDbContext db, IConfiguration configuratio
         Add("/Live/Watch", null, "0.9");
         Add("/Live/Listen");
         Add("/Services", null, "0.9");
+        Add("/Services/Series", null, "0.6");
         Add("/Home/About");
         Add("/Home/Ministries");
         Add("/Home/Events");
@@ -51,6 +52,13 @@ public sealed class SeoController(MediaDbContext db, IConfiguration configuratio
             .ToListAsync();
         foreach (var service in services)
             Add($"/Services/Details/{service.Id}", service.StartsAtUtc, "0.7");
+
+        var series = await db.Series.AsNoTracking()
+            .Where(x => x.Services.Any(s => s.IsPublished && !s.IsLive))
+            .Select(x => new { x.Id })
+            .ToListAsync();
+        foreach (var item in series)
+            Add($"/Services/Series/{item.Id}", null, "0.5");
 
         var albums = await db.GalleryAlbums.AsNoTracking()
             .Where(x => x.Published && x.Photos.Any())

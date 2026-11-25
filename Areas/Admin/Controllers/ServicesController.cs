@@ -13,6 +13,8 @@ public class ServicesController(MediaDbContext db, CovenantMedia.Services.LivePu
  {
   ViewBag.NewVisitors = await db.VisitorRequests.CountAsync(x=>x.Status==VisitorRequestStatus.New);
   ViewBag.PendingTestimonies = await db.Testimonies.CountAsync(x=>!x.IsApproved);
+  // A replay whose link stopped working, found by the background check; the badge saves opening Replays to see it.
+  ViewBag.BrokenReplays = await db.Services.CountAsync(x=>x.IsPublished && x.RecordingCheckStatus=="dead");
   return View(await db.Services.AsNoTracking().Include(x=>x.Speaker).OrderByDescending(x=>x.StartsAtUtc).ToListAsync());
  }
  // One-click live: sets the start time to now when the service was scheduled for later, ends any other live service, alerts subscribers.

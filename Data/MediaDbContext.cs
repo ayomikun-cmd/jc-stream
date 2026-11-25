@@ -13,6 +13,7 @@ public class MediaDbContext(DbContextOptions<MediaDbContext> options) : DbContex
  public DbSet<MinistryGroup> MinistryGroups => Set<MinistryGroup>();
  public DbSet<GalleryAlbum> GalleryAlbums => Set<GalleryAlbum>();
  public DbSet<GalleryPhoto> GalleryPhotos => Set<GalleryPhoto>();
+ public DbSet<SocialImportPhoto> SocialImportPhotos => Set<SocialImportPhoto>();
  public DbSet<WeeklyBulletin> WeeklyBulletins => Set<WeeklyBulletin>();
  public DbSet<BulletinSubscriber> BulletinSubscribers => Set<BulletinSubscriber>();
  public DbSet<Testimony> Testimonies => Set<Testimony>();
@@ -34,6 +35,9 @@ public class MediaDbContext(DbContextOptions<MediaDbContext> options) : DbContex
   b.Entity<MinistryGroup>().HasData(new MinistryGroup { Id = 1, Name = "Children’s Church", Description = "Children’s Church is available during services. Speak with a welcome team member when you arrive and they will point you in the right direction.", MeetingInfo = "During church services", DisplayOrder = 0, IsPublished = true });
   b.Entity<GalleryPhoto>().HasOne(x => x.Album).WithMany(x => x.Photos).HasForeignKey(x => x.AlbumId).OnDelete(DeleteBehavior.Cascade);
   b.Entity<GalleryAlbum>().HasIndex(x => x.Slug).IsUnique();
+  // One row per post, so a photo already imported (or rejected) is never downloaded again.
+  b.Entity<SocialImportPhoto>().HasIndex(x => new { x.Source, x.ExternalId }).IsUnique();
+  b.Entity<SocialImportPhoto>().HasIndex(x => new { x.Status, x.DiscoveredUtc });
   b.Entity<WeeklyBulletin>().HasIndex(x => new { x.IsPublished, x.IssueDateUtc });
   b.Entity<BulletinSubscriber>().HasIndex(x => x.Email).IsUnique();
   b.Entity<Testimony>().HasIndex(x => new { x.IsApproved, x.CreatedUtc });

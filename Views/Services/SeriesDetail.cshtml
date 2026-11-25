@@ -1,0 +1,25 @@
+@model CovenantMedia.Controllers.SeriesPage
+@{
+    ViewData["Title"] = Model.Series.Title;
+    ViewData["Description"] = $"Messages in the {Model.Series.Title} series at RCCG Jesus Covenant, Bodija, Ibadan.";
+}
+<section class="page-head">
+    <a asp-action="Series">← All series</a>
+    <p class="eyebrow">SERIES</p>
+    <h1>@Model.Series.Title</h1>
+    @if (!string.IsNullOrWhiteSpace(Model.Series.Description))
+    {
+        <p>@Model.Series.Description</p>
+    }
+    <p class="subtle">@Model.Messages.Count message@(Model.Messages.Count == 1 ? "" : "s")</p>
+</section>
+<section class="section">
+    @if (Model.Messages.Count == 0)
+    {
+        <div class="empty"><h2>No published messages in this series yet.</h2><p>They will appear here as they are published.</p><a class="button secondary" asp-action="Series">Browse other series</a></div>
+    }
+    else
+    {
+        <partial name="_ServiceCards" model="Model.Messages" />
+    }
+</section>

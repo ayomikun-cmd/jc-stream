@@ -12,7 +12,7 @@ namespace CovenantMedia.Areas.Admin.Controllers;
 /// is flagged here instead of leaving an empty player on the message page.
 /// </summary>
 [Area("Admin"), Authorize]
-public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher, RecordingPosterStore posters, RecordingAudioStore recordings, RecordingLinkChecker checker) : Controller
+public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher, RecordingPosterStore posters, RecordingAudioStore recordings, RecordingLinkChecker checker, LivePushNotificationService pushNotifications) : Controller
 {
     public async Task<IActionResult> Index(bool broken = false)
     {
@@ -139,6 +139,11 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
             && previousAudio != item.AudioRecordingUrl
             && !await db.Services.AsNoTracking().AnyAsync(x => x.AudioRecordingUrl == previousAudio))
             recordings.Delete(previousAudio);
+
+        // Publishing a replay is the moment a visitor can watch it, so opted-in browsers get one alert that
+        // opens this message. A draft replay sends nothing.
+        if (publish)
+            await pushNotifications.NotifyReplayAsync(item.Title, Url.Action("Details", "Services", new { id = item.Id }) ?? "/Services");
 
         var parts = new List<string> { $"Replay attached to “{item.Title}”." };
         if (metadata.Error is not null) parts.Add(metadata.Error);

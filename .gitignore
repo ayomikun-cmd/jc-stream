@@ -27,6 +27,8 @@ App_Data/recordings/
 
 # ── photos: already on the host, source control carries code only ───────────
 App_Data/Gallery/
+# Photos collected from Facebook/Instagram and waiting for review
+App_Data/SocialInbox/
 recovered-gallery/
 
 # ── stray local artefacts ───────────────────────────────────────────────────
