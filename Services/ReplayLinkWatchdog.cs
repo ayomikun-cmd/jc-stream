@@ -58,9 +58,11 @@ public sealed class ReplayLinkWatchdog(IServiceScopeFactory scopes, ILogger<Repl
                     : item.VideoRecordingUrl!;
                 return (item, check: await checker.CheckAsync(url, cancellationToken));
             }
-            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            catch (Exception error)
             {
-                return (item, check: new RecordingCheck("unknown", "Could not reach the link from the church website."));
+                // One unusable link must not abort the run, or the others would never be checked or saved.
+                logger.LogWarning("A replay link could not be tested for service {Id} ({ErrorType}).", item.Id, error.GetType().Name);
+                return (item, check: new RecordingCheck("unknown", "The link could not be tested from the church website."));
             }
             finally { gate.Release(); }
         }));
@@ -76,8 +78,8 @@ public sealed class ReplayLinkWatchdog(IServiceScopeFactory scopes, ILogger<Repl
 
         var dead = results.Where(x => x.check.Dead).Select(x => x.item).ToList();
         var newlyDead = dead.Where(x => _reportedDead.Add(x.Id)).ToList();
-        // A link that plays again (or was replaced) can be reported once more if it dies later.
-        _reportedDead.RemoveWhere(id => dead.All(x => x.Id != id));
+        // Remember only what is still dead, so a repaired link that dies again is reported once more.
+        _reportedDead.IntersectWith(dead.Select(x => x.Id));
         if (newlyDead.Count == 0) return;
 
         var lines = string.Join("\n", newlyDead.Select(x => $"- {x.Title} · {x.StartsAtUtc.AddHours(1):dd MMM yyyy}"));

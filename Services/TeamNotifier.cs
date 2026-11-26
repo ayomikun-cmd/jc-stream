@@ -11,31 +11,33 @@ namespace CovenantMedia.Services;
 /// </summary>
 public sealed class TeamNotifier(IConfiguration configuration, ILogger<TeamNotifier> logger)
 {
-    private IConfigurationSection Smtp => configuration.GetSection("VisitorNotifications:Smtp");
-
-    public bool IsConfigured
+    private (string Host, int Port, string From, string To, string? Username, string? Password)? Settings
     {
         get
         {
-            var section = Smtp;
-            return !string.IsNullOrWhiteSpace(section["Host"]) && !string.IsNullOrWhiteSpace(section["From"])
-                && !string.IsNullOrWhiteSpace(section["To"]) && int.TryParse(section["Port"], out _);
+            var section = configuration.GetSection("VisitorNotifications:Smtp");
+            var host = section["Host"];
+            var from = section["From"];
+            var to = section["To"];
+            return int.TryParse(section["Port"], out var port)
+                && !string.IsNullOrWhiteSpace(host) && !string.IsNullOrWhiteSpace(from) && !string.IsNullOrWhiteSpace(to)
+                ? (host, port, from, to, section["Username"], section["Password"])
+                : null;
         }
     }
 
     public async Task<bool> SendAsync(string subject, string body)
     {
-        if (!IsConfigured || !int.TryParse(Smtp["Port"], out var port))
+        if (Settings is not { } settings)
         {
             logger.LogDebug("Team email was skipped because VisitorNotifications:Smtp is not configured.");
             return false;
         }
         try
         {
-            using var message = new MailMessage(Smtp["From"]!, Smtp["To"]!, subject, body);
-            using var client = new SmtpClient(Smtp["Host"], port) { EnableSsl = true, DeliveryMethod = SmtpDeliveryMethod.Network, Timeout = 10000 };
-            var username = Smtp["Username"]; var password = Smtp["Password"];
-            if (!string.IsNullOrWhiteSpace(username)) client.Credentials = new NetworkCredential(username, password);
+            using var message = new MailMessage(settings.From, settings.To, subject, body);
+            using var client = new SmtpClient(settings.Host, settings.Port) { EnableSsl = true, DeliveryMethod = SmtpDeliveryMethod.Network, Timeout = 10000 };
+            if (!string.IsNullOrWhiteSpace(settings.Username)) client.Credentials = new NetworkCredential(settings.Username, settings.Password);
             await client.SendMailAsync(message);
             return true;
         }
@@ -50,4 +52,9 @@ public sealed class TeamNotifier(IConfiguration configuration, ILogger<TeamNotif
     public Task<bool> SendNewRequestAsync() => SendAsync(
         "A new RCCG Jesus Covenant request was received",
         "A new visitor, prayer or care request has arrived. Sign in to the media-team admin inbox to review it.");
+
+    /// <summary>A testimony was shared and is waiting for approval.</summary>
+    public Task<bool> SendNewTestimonyAsync() => SendAsync(
+        "A new testimony is waiting for review",
+        "A testimony was shared on the website. It stays hidden until a church administrator reviews and approves it. Sign in to the media team, open Testimonies, and approve or delete it.");
 }

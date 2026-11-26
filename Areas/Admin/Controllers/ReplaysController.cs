@@ -32,6 +32,10 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
         var item = await db.Services.FindAsync(serviceId);
         if (item is null) return NotFound();
 
+        // Read before the link is written: a service that already had a replay is not a new message, however
+        // many times the team saves it again.
+        var hadRecording = item.HasRecording;
+
         var (url, platform) = RecordingLinks.Identify(link);
         if (url.Length == 0)
         {
@@ -141,11 +145,17 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
             recordings.Delete(previousAudio);
 
         // Publishing a replay is the moment a visitor can watch it, so opted-in browsers get one alert that
-        // opens this message. A draft replay sends nothing.
-        if (publish)
+        // opens this message. Only a genuinely new message is announced: a draft, a replay the service already
+        // had, and an older service being backfilled all send nothing.
+        var announceReplay = LivePushNotificationService.IsNewMessage(item, hadRecording, DateTime.UtcNow);
+        if (announceReplay)
             await pushNotifications.NotifyReplayAsync(item.Title, Url.Action("Details", "Services", new { id = item.Id }) ?? "/Services");
 
         var parts = new List<string> { $"Replay attached to “{item.Title}”." };
+        if (!announceReplay) parts.Add("Subscribers were not alerted because " + (!publish
+            ? "the service is still a draft."
+            : hadRecording ? "the service already had a replay."
+            : "this service is older than a week, so the replay is archive backfill rather than a new message."));
         if (metadata.Error is not null) parts.Add(metadata.Error);
         else
         {

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using CovenantMedia.Data;
+using CovenantMedia.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using WebPush;
@@ -33,6 +34,21 @@ public sealed class LivePushNotificationService(MediaDbContext db, IOptions<Live
   "RCCG Jesus Covenant is live",
   string.IsNullOrWhiteSpace(title) ? "Join the service now." : $"{title} · Join the service now.",
   "/Live/Watch", "rccgjc-live-service", cancellationToken);
+
+ /// <summary>
+ /// How recent a service must be for its first replay to count as a new message. Backfilling is silent on
+ /// purpose: a service from March attached in November is not news, and an alert for every gap the team fills
+ /// would teach subscribers to ignore the ones that matter.
+ /// </summary>
+ public static readonly TimeSpan ReplayAlertWindow = TimeSpan.FromDays(7);
+
+ /// <summary>
+ /// True only when this save gives a published service its first replay and the service is from the last week.
+ /// Re-attaching or editing a replay that already existed, attaching one to an older service, and saving a
+ /// draft all stay quiet.
+ /// </summary>
+ public static bool IsNewMessage(Service service, bool alreadyHadRecording, DateTime utcNow) =>
+  !alreadyHadRecording && service.IsPublished && service.StartsAtUtc <= utcNow && utcNow - service.StartsAtUtc <= ReplayAlertWindow;
 
  /// <summary>A replay went live on the site, so subscribers get one tap straight to that message.</summary>
  public Task NotifyReplayAsync(string title, string url, CancellationToken cancellationToken = default) => BroadcastAsync(
@@ -77,10 +93,6 @@ public sealed class LivePushNotificationService(MediaDbContext db, IOptions<Live
   }
 
   if (expired.Count > 0)
-  {
-   var stale = await db.PushSubscriptions.Where(x => expired.Contains(x.Id)).ToListAsync(cancellationToken);
-   db.PushSubscriptions.RemoveRange(stale);
-   await db.SaveChangesAsync(cancellationToken);
-  }
+   await db.PushSubscriptions.Where(x => expired.Contains(x.Id)).ExecuteDeleteAsync(cancellationToken);
  }
 }

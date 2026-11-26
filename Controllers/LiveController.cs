@@ -10,6 +10,8 @@ namespace CovenantMedia.Controllers;
 public class LiveController(MediaDbContext db, IConfiguration configuration, LivePushNotificationService pushNotifications, ChurchAudioProbe audioProbe, LiveServiceResolver live) : Controller
 {
  private void SetNextService() { var next=CovenantMedia.Services.UpcomingServiceScheduler.Next(DateTime.UtcNow); ViewBag.NextServiceUtc=new DateTimeOffset(next.StartsAtUtc,TimeSpan.Zero); ViewBag.NextServiceName=next.Name; }
+ // Both live pages need the same schedule flags; the paused-stream note reads ScheduleLive.
+ private void SetLiveView(LiveServiceState state) { SetNextService(); ViewBag.ScheduleLive=state.FromSchedule; ViewBag.ScheduleName=state.ScheduleName; }
  [HttpGet]
  [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
  public async Task<IActionResult> Status()
@@ -58,14 +60,13 @@ public class LiveController(MediaDbContext db, IConfiguration configuration, Liv
   if (existing is not null) { db.PushSubscriptions.Remove(existing); await db.SaveChangesAsync(cancellationToken); }
   return Ok(new { subscribed = false });
  }
- public async Task<IActionResult> Watch() { SetNextService(); var state=await live.ResolveAsync(DateTime.UtcNow); ViewBag.ScheduleLive=state.FromSchedule; ViewBag.ScheduleName=state.ScheduleName; await SetOfflineFallback(state.Service?.Id); return state.Service?.AudioOnly==true ? RedirectToAction(nameof(Listen)) : View("Live",state.Service); }
+ public async Task<IActionResult> Watch() { var state=await live.ResolveAsync(DateTime.UtcNow); SetLiveView(state); await SetOfflineFallback(state.Service?.Id); return state.Service?.AudioOnly==true ? RedirectToAction(nameof(Listen)) : View("Live",state.Service); }
  public async Task<IActionResult> Listen(string? source)
  {
-  SetNextService(); ViewBag.VideoAudio = source == "video"; ViewBag.Audio = true;
   var state = await live.ResolveAsync(DateTime.UtcNow);
   var service = state.Service;
-  ViewBag.ScheduleLive = state.FromSchedule;
-  ViewBag.ScheduleName = state.ScheduleName;
+  SetLiveView(state);
+  ViewBag.VideoAudio = source == "video"; ViewBag.Audio = true;
   await SetOfflineFallback(service?.Id);
   var churchAudio = (await db.SiteSettings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == 1))?.ChurchLiveAudioUrl;
   ViewBag.ChurchAudioUrl = churchAudio;

@@ -4,8 +4,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 namespace CovenantMedia.Controllers;
 // The archive's series pages: the list of series, and one series with its messages.
-public sealed record SeriesSummary(int Id, string Title, string? Description, int Count, DateTime? LatestUtc);
-public sealed record SeriesPage(Series Series, List<Service> Messages);
 public class ServicesController(MediaDbContext db) : Controller
 {
  public async Task<IActionResult> Index(string? q, int? speakerId, int? seriesId, int page=1)

@@ -23,7 +23,8 @@ public class HomeController(MediaDbContext db, CovenantMedia.Services.LiveServic
   // Services/LiveServiceResolver.cs. A service shown live that way must not also appear as a recording.
   var liveState = await live.ResolveAsync(nowUtc);
   ViewBag.NextServiceName = next.Name;
-  ViewBag.InProgressName = CovenantMedia.Services.UpcomingServiceScheduler.InProgress(nowUtc)?.Name;
+  // The resolver already knows the scheduled window, so the progress line does not compute the schedule again.
+  ViewBag.InProgressName = liveState.ScheduleName;
   ViewBag.ScheduleLive = liveState.FromSchedule;
   ViewBag.NextServiceUtc = new DateTimeOffset(next.StartsAtUtc, TimeSpan.Zero).ToString("O");
   var liveId = liveState.Service?.Id;

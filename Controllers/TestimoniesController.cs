@@ -23,8 +23,7 @@ public sealed class TestimoniesController(MediaDbContext db, CovenantMedia.Servi
         db.Testimonies.Add(new Testimony { PublicDisplayName = string.IsNullOrWhiteSpace(input.PublicDisplayName) ? null : input.PublicDisplayName.Trim(), Story = input.Story.Trim(), ConsentToPublish = input.ConsentToPublish, IsApproved = false, CreatedUtc = DateTime.UtcNow });
         await db.SaveChangesAsync();
         // Same optional SMTP as the visitor and prayer forms; the story itself stays in the admin area.
-        await team.SendAsync("A new testimony is waiting for review",
-            "A testimony was shared on the website. It stays hidden until a church administrator reviews and approves it. Sign in to the media team, open Testimonies, and approve or delete it.");
+        await team.SendNewTestimonyAsync();
         return RedirectToAction(nameof(Thanks));
     }
 

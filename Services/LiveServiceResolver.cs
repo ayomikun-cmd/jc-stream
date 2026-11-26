@@ -4,14 +4,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CovenantMedia.Services;
 
-/// <summary>What the public site should call live, and whether it was inferred from the weekly schedule.</summary>
-public sealed record LiveServiceState(Service? Service, string? ScheduleName, DateTime? EndsAtUtc, bool FromSchedule);
+/// <summary>What the public site should call live, and the scheduled window it was inferred from.</summary>
+public sealed record LiveServiceState(Service? Service, string? ScheduleName, bool FromSchedule);
 
 /// <summary>
 /// Decides the live state for the homepage, the watch page and the status poll. A service the media team marked
-/// live wins. When nobody pressed Go live, a published service inside a scheduled service window is used
+/// live wins. When nobody pressed Go live, the newest published service inside a scheduled window is used
 /// instead, so Sunday morning does not show "offline" while the stream is running. That fallback ends by itself
-/// at the end of the window, so a forgotten broadcast never stays live for days.
+/// when the window ends, so a forgotten broadcast never stays live for days.
 /// </summary>
 public sealed class LiveServiceResolver(MediaDbContext db)
 {
@@ -20,24 +20,18 @@ public sealed class LiveServiceResolver(MediaDbContext db)
 
     public async Task<LiveServiceState> ResolveAsync(DateTime utcNow, CancellationToken cancellationToken = default)
     {
-        var marked = await db.Services.AsNoTracking().Include(x => x.Speaker).Include(x => x.Series)
-            .Where(x => x.IsPublished && x.IsLive && x.StartsAtUtc <= utcNow && x.StartsAtUtc >= utcNow - Window)
-            .OrderByDescending(x => x.StartsAtUtc).ThenByDescending(x => x.Id)
+        // One query serves both cases: a service marked live sorts first, otherwise the newest published one.
+        var service = await db.Services.AsNoTracking().Include(x => x.Speaker).Include(x => x.Series)
+            .Where(x => x.IsPublished && x.StartsAtUtc <= utcNow && x.StartsAtUtc >= utcNow - Window)
+            .OrderByDescending(x => x.IsLive).ThenByDescending(x => x.StartsAtUtc).ThenByDescending(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
-        if (marked is not null) return new LiveServiceState(marked, null, null, false);
+        if (service?.IsLive == true) return new LiveServiceState(service, null, false);
 
         var slot = UpcomingServiceScheduler.InProgress(utcNow);
-        if (slot is null) return new LiveServiceState(null, null, null, false);
+        if (slot is null) return new LiveServiceState(null, null, false);
 
-        // A scheduled window is open. The service the team prepared for it is the newest published one that has
-        // already started; without one there is nothing to play, so the site stays offline rather than showing a
-        // live badge over an empty player.
-        var scheduled = await db.Services.AsNoTracking().Include(x => x.Speaker).Include(x => x.Series)
-            .Where(x => x.IsPublished && x.StartsAtUtc <= utcNow && x.StartsAtUtc >= utcNow - Window)
-            .OrderByDescending(x => x.StartsAtUtc).ThenByDescending(x => x.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-        return scheduled is null
-            ? new LiveServiceState(null, slot.Value.Name, slot.Value.EndsAtUtc, false)
-            : new LiveServiceState(scheduled, slot.Value.Name, slot.Value.EndsAtUtc, true);
+        // A scheduled window is open. The newest started service the team prepared is shown; without one there is
+        // nothing to play, so the site stays offline rather than showing a live badge over an empty player.
+        return new LiveServiceState(service, slot.Value.Name, service is not null);
     }
 }
