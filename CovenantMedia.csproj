@@ -7,13 +7,23 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The SQL Server migration history is kept only as a record of how the old schema was built: the site
+         now runs on Postgres, and compiling the old designer files with it would confuse EF's model snapshot. -->
+    <Compile Remove="sqlserver-legacy-migrations/**" />
+    <None Remove="sqlserver-legacy-migrations/**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.*" />
     <PackageReference Include="SkiaSharp" Version="3.119.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="3.119.0" />
+    <!-- The Vercel container runs Linux, where the Windows native asset above is useless. Kept behind the
+         runtime identifier so a normal Windows publish for the shared host uploads nothing extra. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.0" Condition="'$(RuntimeIdentifier)' == 'linux-x64'" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <PackageReference Include="WebPush" Version="1.0.13" />
   </ItemGroup>
@@ -28,10 +38,8 @@
     <ItemGroup>
       <SkiaNative Include="$(PublishDir)runtimes\win-x64\native\libSkiaSharp.dll" />
     </ItemGroup>
-    <Copy SourceFiles="@(SkiaNative)" DestinationFolder="$(SkiaZipStage)" SkipUnchangedFiles="false"
-          Condition="Exists('%(SkiaNative.Identity)')" />
-    <ZipDirectory SourceDirectory="$(SkiaZipStage)" DestinationFile="$(PublishDir)skia-native.zip" Overwrite="true"
-                  Condition="Exists('$(SkiaZipStage)libSkiaSharp.dll')" />
+    <Copy SourceFiles="@(SkiaNative)" DestinationFolder="$(SkiaZipStage)" SkipUnchangedFiles="false" Condition="Exists('%(SkiaNative.Identity)')" />
+    <ZipDirectory SourceDirectory="$(SkiaZipStage)" DestinationFile="$(PublishDir)skia-native.zip" Overwrite="true" Condition="Exists('$(SkiaZipStage)libSkiaSharp.dll')" />
     <!-- A raw copy from an earlier build would be uploaded again and rejected by the host. A local process
          (file sync or scanning) sometimes holds it, so this cleanup never fails the publish. -->
     <Delete Files="$(PublishDir)libSkiaSharp.dll" ContinueOnError="WarnAndContinue" />

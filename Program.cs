@@ -8,7 +8,8 @@ var builder = WebApplication.CreateBuilder(args);
 // Unpacks skia-native.zip before any SkiaSharp call; see Infrastructure/NativeSkiaLibrary.cs.
 CovenantMedia.Infrastructure.NativeSkiaLibrary.Install(builder.Environment.ContentRootPath);
 builder.Services.AddControllersWithViews(o => { o.Filters.Add(new Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute()); o.Filters.Add(new CovenantMedia.Infrastructure.AdminSessionRecoveryFilter()); });
-builder.Services.AddDbContext<MediaDbContext>(o => o.UseSqlServer(builder.Configuration.GetConnectionString("MediaDatabase"), sql => sql.UseCompatibilityLevel(120)));
+// Postgres on Neon. Vercel injects DATABASE_URL; a plain connection string still works locally.
+builder.Services.AddDbContext<MediaDbContext>(o => o.UseNpgsql(CovenantMedia.Infrastructure.DatabaseConnection.Resolve(builder.Configuration)));
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o => {
  o.LoginPath = "/Admin/Account/Login"; o.AccessDeniedPath = o.LoginPath;
  o.Cookie.HttpOnly = true; o.Cookie.SecurePolicy = CookieSecurePolicy.Always; o.Cookie.SameSite = SameSiteMode.Lax;

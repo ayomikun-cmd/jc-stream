@@ -40,3 +40,6 @@ recovered-gallery/
 backups/
 scripts/uptime.log
 App_Data/traffic/
+
+.vercel
+.env*

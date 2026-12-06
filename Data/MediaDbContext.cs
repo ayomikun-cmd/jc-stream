@@ -26,7 +26,8 @@ public class MediaDbContext(DbContextOptions<MediaDbContext> options) : DbContex
   b.Entity<Service>().HasOne(x => x.Speaker).WithMany(x => x.Services).HasForeignKey(x => x.SpeakerId).OnDelete(DeleteBehavior.SetNull);
   b.Entity<Service>().HasOne(x => x.Series).WithMany(x => x.Services).HasForeignKey(x => x.SeriesId).OnDelete(DeleteBehavior.SetNull);
   b.Entity<Service>().HasIndex(x => new { x.IsPublished, x.StartsAtUtc });
-  b.Entity<Service>().HasIndex(x => x.IsLive).IsUnique().HasFilter("[IsLive] = 1");
+  // One live service at most. Postgres spells a partial index as a predicate on the quoted column.
+  b.Entity<Service>().HasIndex(x => x.IsLive).IsUnique().HasFilter("\"IsLive\"");
   b.Entity<GivingAccount>().HasIndex(x => new { x.IsActive, x.DisplayOrder });
   b.Entity<GivingAccount>().HasData(new GivingAccount { Id = 1, AccountName = "R. C .C. G JESUS COVENANT", BankName = "Guaranty Trust Bank", AccountNumber = "0029414689", IsActive = true, DisplayOrder = 0 });
   b.Entity<VisitorRequest>().HasIndex(x => new { x.Status, x.CreatedUtc });

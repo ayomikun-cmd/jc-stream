@@ -1,0 +1,24 @@
+# Build output and local data never belong in the image build context.
+bin/
+obj/
+publish/
+.vs/
+.vscode/
+.vercel/
+.git/
+
+# Runtime data: recordings, uploads and the unpacked native library live on the host, not in the image.
+App_Data/
+
+# Local-only credentials, deploy scripts output and review artefacts.
+host-credentials.ps1
+deploy.env
+*.log
+*.png
+*.ps1
+npm-vercel.log
+recovered-gallery/
+JC-*/
+scripts/
+tools/
+cd/
