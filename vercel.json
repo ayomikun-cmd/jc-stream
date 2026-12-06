@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "container",
   "crons": [
-    { "path": "/api/cron/social-import", "schedule": "0 * * * *" },
+    { "path": "/api/cron/social-import", "schedule": "30 3 * * *" },
     { "path": "/api/cron/replay-check", "schedule": "0 4 * * *" }
   ]
 }
