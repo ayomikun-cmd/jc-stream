@@ -20,21 +20,33 @@ public static class DatabaseConnection
 
     private static string Read(IConfiguration configuration, bool unpooled)
     {
+        // appsettings.json still carries the retired SQL Server string for older local setups. Npgsql rejects
+        // keywords such as Trusted_Connection, so only a Postgres value from configuration is used and the URL
+        // Vercel injects wins whenever the configured one is not Postgres.
         var configured = configuration.GetConnectionString("MediaDatabase");
-        if (!string.IsNullOrWhiteSpace(configured) && !configured.StartsWith("postgres", StringComparison.OrdinalIgnoreCase))
-            return configured;
+        if (IsPostgres(configured))
+            return FromUrlOrString(configured!);
 
-        var value = unpooled ? FirstNonEmpty(Environment.GetEnvironmentVariable("POSTGRES_URL_NON_POOLING"), configured) : configured;
+        var value = unpooled
+            ? FirstNonEmpty(Environment.GetEnvironmentVariable("DATABASE_URL_UNPOOLED"), Environment.GetEnvironmentVariable("POSTGRES_URL_NON_POOLING"))
+            : null;
+
         value ??= FirstNonEmpty(
             Environment.GetEnvironmentVariable("DATABASE_URL"),
             Environment.GetEnvironmentVariable("POSTGRES_URL"),
             unpooled ? Environment.GetEnvironmentVariable("POSTGRES_URL_NON_POOLING") : null);
 
         if (string.IsNullOrWhiteSpace(value))
-            throw new InvalidOperationException("No database configured: set ConnectionStrings:MediaDatabase or DATABASE_URL.");
+            throw new InvalidOperationException("No database configured: point ConnectionStrings:MediaDatabase at Postgres or set DATABASE_URL.");
 
         return FromUrlOrString(value);
     }
+
+    private static bool IsPostgres(string? value) =>
+        !string.IsNullOrWhiteSpace(value)
+        && (value.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)
+            || value.TrimStart().StartsWith("Host=", StringComparison.OrdinalIgnoreCase));
 
     private static string? FirstNonEmpty(params string?[] values) =>
         values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
