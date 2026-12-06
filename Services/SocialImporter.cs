@@ -381,30 +381,3 @@ public sealed record SocialImportRun(DateTime AtUtc, int Found, int Added, int A
 
 /// <summary>Setup state for the admin page; deliberately carries no access token.</summary>
 public sealed record SocialImportSetup(bool Enabled, bool FacebookReady, bool InstagramReady, int PollMinutes, string FacebookPageId, string InstagramUserId);
-
-/// <summary>
-/// Checks for new page photos on a timer. The first check waits two minutes so start-up and migrations finish
-/// first; every later check waits the interval in the configuration.
-/// </summary>
-public sealed class SocialImportWorker(SocialImporter importer, ILogger<SocialImportWorker> logger) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        try { await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken); }
-        catch (OperationCanceledException) { return; }
-
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                var run = await importer.RunAsync(stoppingToken);
-                if (run.Added > 0) logger.LogInformation("Collected {Count} photo(s) from Facebook or Instagram for approval.", run.Added);
-            }
-            catch (OperationCanceledException) { return; }
-            catch (Exception error) { logger.LogWarning(error, "The social photo check could not run."); }
-
-            try { await Task.Delay(importer.PollInterval, stoppingToken); }
-            catch (OperationCanceledException) { return; }
-        }
-    }
-}

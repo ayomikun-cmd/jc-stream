@@ -48,9 +48,9 @@ builder.Services.AddSingleton<CovenantMedia.Services.ImageOptimizer>();
 builder.Services.Configure<CovenantMedia.Services.SocialImportOptions>(builder.Configuration.GetSection(CovenantMedia.Services.SocialImportOptions.SectionName));
 builder.Services.AddHttpClient(CovenantMedia.Services.SocialImporter.ClientName, client => { client.Timeout = TimeSpan.FromMinutes(2); client.DefaultRequestHeaders.UserAgent.ParseAdd("CovenantMedia-SocialImport/1.0"); });
 builder.Services.AddSingleton<CovenantMedia.Services.SocialImporter>();
-builder.Services.AddHostedService<CovenantMedia.Services.SocialImportWorker>();
-// Tests published replay links every few hours and emails the team when one stops playing.
-builder.Services.AddHostedService<CovenantMedia.Services.ReplayLinkWatchdog>();
+// Scheduled work runs from Vercel cron requests, not in-process timers: the container scales to zero when the
+// site is idle, which stops a hosted service mid-wait. See Infrastructure/CronEndpoints.cs and vercel.json.
+builder.Services.AddSingleton<CovenantMedia.Services.ReplayLinkWatchdog>();
 // Anonymous first-party page/player counts; see Services/TrafficLog.cs.
 builder.Services.AddSingleton<CovenantMedia.Services.TrafficLog>();
 builder.Services.AddHttpClient<CovenantMedia.Services.ChurchAudioProbe>(client => { client.Timeout = TimeSpan.FromSeconds(3); client.DefaultRequestHeaders.UserAgent.ParseAdd("CovenantMedia-LiveCheck/1.0"); });
@@ -78,6 +78,22 @@ if (args.Contains("--export-content") || args.Contains("--import-content"))
  var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
  if(command == "--export-content") await ContentBackup.ExportAsync(db, args[position+1]);
  else await ContentBackup.ImportAsync(db, args[position+1]);
+ return;
+}
+// Sets the theme of the month without opening the admin, for the hosting environment where there is no shell.
+if (args.Contains("--set-theme"))
+{
+ var position = Array.IndexOf(args, "--set-theme");
+ if (position + 2 >= args.Length) throw new ArgumentException("A theme and its scripture reference are required.");
+ using var scope = app.Services.CreateScope();
+ var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+ var theme = await db.MonthlyThemes.OrderBy(x => x.Id).FirstOrDefaultAsync();
+ if (theme is null) { theme = new CovenantMedia.Models.MonthlyTheme(); db.MonthlyThemes.Add(theme); }
+ theme.Theme = args[position + 1];
+ theme.ScriptureReferences = args[position + 2];
+ theme.UpdatedUtc = DateTime.UtcNow;
+ await db.SaveChangesAsync();
+ Console.WriteLine("Theme of the month is now \"" + theme.Theme + "\" (" + theme.ScriptureReferences + ").");
  return;
 }
 if (args.Contains("--migrate"))
@@ -184,6 +200,8 @@ app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+// Vercel calls these on the schedule in vercel.json. They do the work the old in-process timers did.
+CovenantMedia.Infrastructure.CronEndpoints.MapCronEndpoints(app);
 // Anonymous readiness probe, polled by deploy.ps1 and by an uptime monitor. It deliberately exposes no
 // exception text, connection string or migration names: only whether the app answers, whether the database
 // is reachable and whether the schema is current. 200 = healthy, 503 = degraded (site up, schema not applied).

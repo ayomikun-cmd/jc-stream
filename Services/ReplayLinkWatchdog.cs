@@ -4,37 +4,24 @@ using Microsoft.EntityFrameworkCore;
 namespace CovenantMedia.Services;
 
 /// <summary>
-/// Tests published recording links every few hours so a video that disappears upstream is noticed without
-/// anyone opening the admin. The result is stored on the service (the Replays screen shows it), and when a link
-/// newly stops working the team is emailed once, so a dead player is never left visible for weeks.
+/// Tests published recording links so a video that disappears upstream is noticed without anyone opening the
+/// admin. The result is stored on the service (the Replays screen shows it), and when a link newly stops working
+/// the team is emailed once, so a dead player is never left visible for weeks. One run is one Vercel cron
+/// request; see Infrastructure/CronEndpoints.cs.
 /// </summary>
-public sealed class ReplayLinkWatchdog(IServiceScopeFactory scopes, ILogger<ReplayLinkWatchdog> logger) : BackgroundService
+public sealed class ReplayLinkWatchdog(IServiceScopeFactory scopes, ILogger<ReplayLinkWatchdog> logger)
 {
-    private static readonly TimeSpan FirstCheckDelay = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan Interval = TimeSpan.FromHours(6);
     private const int MaxLinksPerRun = 60;
-    // Remembered for this process only, so a restart may repeat one email but never one per run.
+    // Remembered while the container stays warm, so a cold start may repeat one email but never one per run.
     private readonly HashSet<int> _reportedDead = [];
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    public async Task<ReplayWatchResult> RunOnceAsync(CancellationToken cancellationToken)
     {
-        // Give start-up migrations and the rest of the site a quiet few minutes first.
-        try { await Task.Delay(FirstCheckDelay, stoppingToken); }
-        catch (OperationCanceledException) { return; }
-
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try { await CheckAsync(stoppingToken); }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                logger.LogWarning("The replay link check could not finish ({ErrorType}).", error.GetType().Name);
-            }
-            try { await Task.Delay(Interval, stoppingToken); }
-            catch (OperationCanceledException) { return; }
-        }
+        var (checkedCount, deadCount, newlyReported, emailed) = await CheckAsync(cancellationToken);
+        return new ReplayWatchResult(checkedCount, deadCount, newlyReported, emailed);
     }
 
-    private async Task CheckAsync(CancellationToken cancellationToken)
+    private async Task<(int Checked, int Dead, int NewlyReported, bool Emailed)> CheckAsync(CancellationToken cancellationToken)
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
@@ -44,7 +31,7 @@ public sealed class ReplayLinkWatchdog(IServiceScopeFactory scopes, ILogger<Repl
         var services = await db.Services
             .Where(x => x.IsPublished && (x.FacebookRecordingUrl != null || x.YouTubeRecordingUrl != null || x.VideoRecordingUrl != null))
             .OrderByDescending(x => x.StartsAtUtc).Take(MaxLinksPerRun).ToListAsync(cancellationToken);
-        if (services.Count == 0) return;
+        if (services.Count == 0) return (0, 0, 0, false);
 
         // Three at a time: enough to finish quickly, gentle on Facebook and YouTube.
         var gate = new SemaphoreSlim(3);
@@ -80,7 +67,7 @@ public sealed class ReplayLinkWatchdog(IServiceScopeFactory scopes, ILogger<Repl
         var newlyDead = dead.Where(x => _reportedDead.Add(x.Id)).ToList();
         // Remember only what is still dead, so a repaired link that dies again is reported once more.
         _reportedDead.IntersectWith(dead.Select(x => x.Id));
-        if (newlyDead.Count == 0) return;
+        if (newlyDead.Count == 0) return (services.Count, dead.Count, 0, false);
 
         var lines = string.Join("\n", newlyDead.Select(x => $"- {x.Title} · {x.StartsAtUtc.AddHours(1):dd MMM yyyy}"));
         var sent = await notifier.SendAsync(
@@ -89,5 +76,9 @@ public sealed class ReplayLinkWatchdog(IServiceScopeFactory scopes, ILogger<Repl
             "Sign in to the media team, open Replays, and replace or remove each link. Nothing on the site was changed.");
         if (sent) logger.LogInformation("Emailed the team about {Count} broken replay link(s).", newlyDead.Count);
         else logger.LogWarning("{Count} replay link(s) stopped working and the team was not emailed.", newlyDead.Count);
+        return (services.Count, dead.Count, newlyDead.Count, sent);
     }
 }
+
+/// <summary>What one watchdog run did, returned to the cron endpoint so the platform log shows it.</summary>
+public sealed record ReplayWatchResult(int Checked, int Dead, int NewlyReported, bool Emailed);

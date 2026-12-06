@@ -68,6 +68,9 @@ public static class ContentBackup
   await using var file = File.OpenRead(path);
   var data = await JsonSerializer.DeserializeAsync<Snapshot>(file) ?? throw new InvalidDataException("Empty backup.");
   if(data.Version is not (1 or 2)) throw new InvalidDataException("Unsupported backup version.");
+  // SQL Server stored these dates as UTC but JSON turns them back into Unspecified, which Npgsql refuses for
+  // timestamptz. Every date the site records is UTC, so say so before anything is validated or saved.
+  NormalizeUtcDates(data);
   foreach(var entity in data.Speakers.Cast<object>().Concat(data.Series).Concat(data.Services))
    Validator.ValidateObject(entity, new ValidationContext(entity), true);
   if(data.Speakers.Select(x=>x.Id).Distinct().Count()!=data.Speakers.Count ||
@@ -111,5 +114,36 @@ public static class ContentBackup
    await db.SaveChangesAsync();
   }
   await transaction.CommitAsync();
+ }
+
+ /// <summary>
+ /// Marks every unspecified DateTime in the backup as UTC. Without this a restore into Postgres fails on the
+ /// first timestamp column, because Npgsql rejects a date that does not state its zone.
+ /// </summary>
+ private static void NormalizeUtcDates(object? node, HashSet<object>? seen = null)
+ {
+  if(node is null || node is string || node is DateTime) return;
+  seen ??= new HashSet<object>(ReferenceEqualityComparer.Instance);
+  if(node is System.Collections.IEnumerable items)
+  {
+   foreach(var item in items) NormalizeUtcDates(item, seen);
+   return;
+  }
+  if(!seen.Add(node)) return;
+  foreach(var property in node.GetType().GetProperties())
+  {
+   if(!property.CanRead || property.GetIndexParameters().Length > 0) continue;
+   if(property.PropertyType == typeof(DateTime) || property.PropertyType == typeof(DateTime?))
+   {
+    if(property.CanWrite && property.GetValue(node) is DateTime value && value.Kind == DateTimeKind.Unspecified)
+     property.SetValue(node, property.PropertyType == typeof(DateTime)
+      ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
+      : (DateTime?)DateTime.SpecifyKind(value, DateTimeKind.Utc));
+    continue;
+   }
+   // Collections (List<Service>, List<GalleryPhoto>) and nested objects are walked; the seen set stops loops.
+   if(property.PropertyType.IsValueType) continue;
+   NormalizeUtcDates(property.GetValue(node), seen);
+  }
  }
 }
