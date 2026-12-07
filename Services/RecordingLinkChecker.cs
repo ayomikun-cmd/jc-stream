@@ -44,8 +44,10 @@ public class RecordingLinkChecker(HttpClient http)
         {
             using var response = await http.GetAsync(oembed, cancellationToken);
             if (response.IsSuccessStatusCode) return new RecordingCheck("ok", "YouTube plays this video.");
-            if ((int)response.StatusCode is 400 or 401 or 403 or 404)
-                return new RecordingCheck("dead", "YouTube says this video is unavailable. It was removed, made private, or embedding is disabled.");
+            if ((int)response.StatusCode is 400 or 404)
+                return new RecordingCheck("dead", "YouTube says this video is unavailable. It may have been removed or made private.");
+            if ((int)response.StatusCode is 401 or 403)
+                return new RecordingCheck("unknown", "YouTube did not allow the website to verify this video. It may still play directly on YouTube, so open the link before removing it.");
             return new RecordingCheck("unknown", $"YouTube answered with HTTP {(int)response.StatusCode}.");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)

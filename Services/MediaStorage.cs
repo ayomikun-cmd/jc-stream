@@ -14,6 +14,10 @@ public interface IMediaStorage
 {
     /// <summary>True when files outlive this process (Vercel Blob).</summary>
     bool IsRemote { get; }
+    /// <summary>True when uploads and deletes are available.</summary>
+    bool CanWrite { get; }
+    /// <summary>True when a backup can enumerate every stored file.</summary>
+    bool CanList { get; }
     Task PutAsync(string key, byte[] bytes, string contentType, CancellationToken token = default);
     /// <summary>For a large upload (a sermon MP3) that must not be held in memory.</summary>
     Task PutStreamAsync(string key, Stream content, string contentType, CancellationToken token = default);
@@ -73,6 +77,8 @@ public static class MediaKeys
 public sealed class DiskMediaStorage(IWebHostEnvironment environment) : IMediaStorage
 {
     public bool IsRemote => false;
+    public bool CanWrite => true;
+    public bool CanList => true;
 
     private string FolderFor(string key) => key.StartsWith(MediaKeys.Gallery, StringComparison.Ordinal)
         ? Path.Combine(environment.ContentRootPath, "App_Data", "Gallery")
@@ -170,6 +176,7 @@ public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration
 
     /// <summary>Writes and listings need a token; reads only need the public base URL.</summary>
     public bool CanWrite => !string.IsNullOrWhiteSpace(token);
+    public bool CanList => CanWrite;
 
     private static string? ResolvePublicBase(IConfiguration configuration)
     {

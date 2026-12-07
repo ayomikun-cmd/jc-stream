@@ -25,16 +25,24 @@ public sealed class BackupController(MediaDbContext db, IMediaStorage storage) :
         ViewBag.Photos = await db.GalleryPhotos.CountAsync(token);
         ViewBag.Testimonies = await db.Testimonies.CountAsync(token);
         ViewBag.Requests = await db.VisitorRequests.CountAsync(token);
-        ViewBag.AudioFiles = (await storage.ListAsync(MediaKeys.Recordings, token)).Count;
-        ViewBag.GalleryFiles = (await storage.ListAsync(MediaKeys.Gallery, token)).Count;
-        ViewBag.PosterFiles = (await storage.ListAsync(MediaKeys.Posters, token)).Count;
+        ViewBag.AudioFiles = storage.CanList ? (int?)(await storage.ListAsync(MediaKeys.Recordings, token)).Count : null;
+        ViewBag.GalleryFiles = storage.CanList ? (int?)(await storage.ListAsync(MediaKeys.Gallery, token)).Count : null;
+        ViewBag.PosterFiles = storage.CanList ? (int?)(await storage.ListAsync(MediaKeys.Posters, token)).Count : null;
         ViewBag.Storage = storage.IsRemote ? "Vercel Blob" : "this server's disk";
+        ViewBag.StorageCanList = storage.CanList;
         return View();
     }
 
     [HttpGet]
     public async Task<IActionResult> Download()
     {
+        // Do not produce a misleading "full" archive when Blob credentials are missing: ListAsync would
+        // otherwise return an empty set and the zip would silently omit all remote media.
+        if (!storage.CanList)
+        {
+            TempData["Notice"] = "A full backup is unavailable because the media store cannot be listed. Configure BLOB_READ_WRITE_TOKEN, then try again.";
+            return RedirectToAction(nameof(Index));
+        }
         var token = HttpContext.RequestAborted;
         var name = $"jc-stream-backup-{DateTime.UtcNow:yyyy-MM-dd-HHmm}.zip";
         // The archive is built in a temporary file first: ZipArchive writes synchronously, which Kestrel
