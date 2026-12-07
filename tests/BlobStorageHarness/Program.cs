@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using CovenantMedia.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -27,6 +28,8 @@ static IConfiguration Config(params (string Key, string Value)[] pairs) =>
 
 var token = "test_token_not_a_real_credential";
 var bytes = Encoding.UTF8.GetBytes("pretend webp bytes");
+// The harness must decide for itself whether a platform token exists.
+Environment.SetEnvironmentVariable("VERCEL_OIDC_TOKEN", null);
 
 // ---------------------------------------------------------------- full store: token + public base
 var api = new StubBlobApi();
@@ -164,6 +167,45 @@ Check("a read-only store lists nothing and sends no request", readonlyList.Count
 await readonlyStore.DeleteAsync("gallery/kept.webp");
 Check("a read-only store deletes nothing (its file survives)", readonlyApi.Files.ContainsKey("gallery/kept.webp"));
 
+// ---------------------------------------------------------------- platform OIDC credential (no pasted token)
+var oidcApi = new StubBlobApi();
+var oidcRequest = new DefaultHttpContext();
+oidcRequest.Request.Headers["x-vercel-oidc-token"] = "oidc-token-from-platform";
+var oidcStore = new VercelBlobStorage(new StubFactory(oidcApi),
+    Config(("BLOB_STORE_ID", "store_STUBSTORE")), NullLogger<VercelBlobStorage>.Instance, new StubAccessor(oidcRequest));
+
+Check("without any pasted token the store writes when the platform sends an OIDC token",
+    oidcStore.CanWrite && oidcStore.CredentialKind == "oidc", "got: " + oidcStore.CredentialKind);
+await oidcStore.PutAsync("gallery/oidc.webp", bytes, "image/webp");
+var oidcPut = oidcApi.LastCall(HttpMethod.Put);
+Check("the OIDC token is the bearer",
+    oidcPut?.Headers.GetValueOrDefault("Authorization") == "Bearer oidc-token-from-platform",
+    "got: " + oidcPut?.Headers.GetValueOrDefault("Authorization"));
+Check("the store is named beside the token, which does not carry it",
+    oidcPut?.Headers.GetValueOrDefault("x-vercel-blob-store-id") == "STUBSTORE",
+    "got: " + oidcPut?.Headers.GetValueOrDefault("x-vercel-blob-store-id"));
+Check("the OIDC upload is accepted and stored", oidcApi.Files.ContainsKey("gallery/oidc.webp") && oidcPut?.Headers.GetValueOrDefault("x-api-version") == "11");
+Check("an OIDC store still reads from the public url", await oidcStore.ExistsAsync("gallery/oidc.webp"));
+
+Environment.SetEnvironmentVariable("VERCEL_OIDC_TOKEN", "oidc-token-from-environment");
+var envApi = new StubBlobApi();
+var envStore = new VercelBlobStorage(new StubFactory(envApi), Config(("BLOB_STORE_ID", "store_STUBSTORE")),
+    NullLogger<VercelBlobStorage>.Instance, new StubAccessor(new DefaultHttpContext()));
+Check("the token is read from VERCEL_OIDC_TOKEN when no header arrives", envStore.CanWrite && envStore.CredentialKind == "oidc");
+await envStore.PutAsync("gallery/env.webp", bytes, "image/webp");
+Check("the environment token is used as the bearer",
+    envApi.LastCall(HttpMethod.Put)?.Headers.GetValueOrDefault("Authorization") == "Bearer oidc-token-from-environment");
+Environment.SetEnvironmentVariable("VERCEL_OIDC_TOKEN", null);
+
+var bareStore = new VercelBlobStorage(new StubFactory(new StubBlobApi()),
+    Config(("BLOB_STORE_ID", "store_STUBSTORE")), NullLogger<VercelBlobStorage>.Instance, new StubAccessor(new DefaultHttpContext()));
+Check("with no OIDC token and no pasted token the store reports no credential",
+    !bareStore.CanWrite && bareStore.CredentialKind == "none", "got: " + bareStore.CredentialKind);
+var noCredential = false;
+try { await bareStore.PutAsync("gallery/none.webp", bytes, "image/webp"); }
+catch (IOException) { noCredential = true; }
+Check("an upload with no credential fails loudly", noCredential);
+
 // ---------------------------------------------------------------- the stub itself is strict
 var rawClient = new HttpClient(new StubBlobApi(), disposeHandler: false) { BaseAddress = new Uri("https://blob.vercel-storage.com") };
 var noSuffix = new HttpRequestMessage(HttpMethod.Put, "/gallery/x.webp") { Content = new ByteArrayContent(bytes) };
@@ -200,6 +242,11 @@ Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
 
 // --------------------------------------------------------------------------- stub infrastructure
+
+sealed class StubAccessor(HttpContext context) : IHttpContextAccessor
+{
+    public HttpContext? HttpContext { get; set; } = context;
+}
 
 sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
 {

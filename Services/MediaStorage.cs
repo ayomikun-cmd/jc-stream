@@ -157,19 +157,55 @@ public sealed class DiskMediaStorage(IWebHostEnvironment environment) : IMediaSt
 /// nothing depends on the container's disk. Enabled only when BLOB_READ_WRITE_TOKEN is present, which Vercel
 /// adds when a Blob store is connected to the project.
 /// </summary>
-public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration configuration, ILogger<VercelBlobStorage> logger) : IMediaStorage
+public sealed class VercelBlobStorage(
+    IHttpClientFactory factory,
+    IConfiguration configuration,
+    ILogger<VercelBlobStorage> logger,
+    IHttpContextAccessor? httpContext = null) : IMediaStorage
 {
     private const string ClientName = "vercel-blob";
     private const string ApiVersion = "11";
     private readonly string? token = configuration["BLOB_READ_WRITE_TOKEN"];
+    // A store connected to the project is identified by BLOB_STORE_ID. On Vercel the write credential is the
+    // platform's own short-lived OIDC token (no exchange, no secrets): the Blob API takes it as the bearer and
+    // reads the store from its own header, because the token does not name a store.
+    private readonly string? storeId = ResolveStoreId(configuration);
     // Public stores serve a file straight from its key, so reading needs no credential at all. The base URL is
     // configured, or derived from the store id Vercel injects (store_XELFR… → xelfr….public.blob…).
     private readonly string? publicBase = ResolvePublicBase(configuration);
 
     public bool IsRemote => true;
 
-    /// <summary>Writes and listings need a token; reads only need the public base URL.</summary>
-    public bool CanWrite => !string.IsNullOrWhiteSpace(token);
+    /// <summary>Writes and listings need a credential; reads only need the public base URL.</summary>
+    public bool CanWrite => CredentialKind != "none";
+
+    /// <summary>
+    /// Which credential writes will use: a pasted read-write token, the platform OIDC token (per-request header,
+    /// else the VERCEL_OIDC_TOKEN variable), or none. Reported by /health so a missing credential is visible.
+    /// </summary>
+    public string CredentialKind =>
+        !string.IsNullOrWhiteSpace(token) ? "static-token"
+        : OidcToken() is not null && storeId is not null ? "oidc"
+        : "none";
+
+    private static string? ResolveStoreId(IConfiguration configuration)
+    {
+        var store = configuration["BLOB_STORE_ID"];
+        if (string.IsNullOrWhiteSpace(store)) return null;
+        return store.StartsWith("store_", StringComparison.Ordinal) ? store["store_".Length..] : store;
+    }
+
+    /// <summary>
+    /// The platform's OIDC token for this request. Vercel passes it in a header on function requests and also
+    /// exposes it to builds as a variable; it rotates on its own, so it is read fresh on every call.
+    /// </summary>
+    private string? OidcToken()
+    {
+        var header = httpContext?.HttpContext?.Request.Headers["x-vercel-oidc-token"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(header)) return header.Trim();
+        var variable = Environment.GetEnvironmentVariable("VERCEL_OIDC_TOKEN");
+        return string.IsNullOrWhiteSpace(variable) ? null : variable.Trim();
+    }
 
     private static string? ResolvePublicBase(IConfiguration configuration)
     {
@@ -188,13 +224,20 @@ public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration
 
     private void RequireWrite(string action)
     {
-        if (!CanWrite) throw new IOException($"Blob storage is read-only: set BLOB_READ_WRITE_TOKEN to {action}.");
+        if (!CanWrite)
+            throw new IOException($"Blob storage has no credential to {action}: connect the store (BLOB_STORE_ID) to the project or set BLOB_READ_WRITE_TOKEN.");
     }
 
     private HttpClient Client()
     {
         var client = factory.CreateClient(ClientName);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var credential = !string.IsNullOrWhiteSpace(token) ? token : OidcToken();
+        if (string.IsNullOrWhiteSpace(credential))
+            throw new IOException("Blob storage has no credential: neither an OIDC token nor BLOB_READ_WRITE_TOKEN is available.");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+        // Only an OIDC token needs the store named beside it; a read-write token already identifies its store.
+        if (string.IsNullOrWhiteSpace(token) && storeId is not null)
+            client.DefaultRequestHeaders.TryAddWithoutValidation("x-vercel-blob-store-id", storeId);
         client.DefaultRequestHeaders.Add("x-api-version", ApiVersion);
         return client;
     }
@@ -380,6 +423,9 @@ public static class MediaStorageRegistration
             || !string.IsNullOrWhiteSpace(configuration["BLOB_PUBLIC_BASE_URL"])
             || !string.IsNullOrWhiteSpace(configuration["BLOB_STORE_ID"]))
         {
+            // Writes use the platform OIDC token when no read-write token is configured, and that token
+            // arrives on the current request.
+            services.AddHttpContextAccessor();
             services.AddHttpClient(VercelBlobStorageClient, client =>
             {
                 client.BaseAddress = new Uri("https://blob.vercel-storage.com");
