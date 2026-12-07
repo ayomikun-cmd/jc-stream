@@ -170,6 +170,8 @@ public sealed class VercelBlobStorage(
     // platform's own short-lived OIDC token (no exchange, no secrets): the Blob API takes it as the bearer and
     // reads the store from its own header, because the token does not name a store.
     private readonly string? storeId = ResolveStoreId(configuration);
+    // Uploads must state the store's access mode: this project's store is public.
+    private readonly string access = configuration["BLOB_ACCESS"] is { Length: > 0 } configuredAccess ? configuredAccess : "public";
     // Public stores serve a file straight from its key, so reading needs no credential at all. The base URL is
     // configured, or derived from the store id Vercel injects (store_XELFR… → xelfr….public.blob…).
     private readonly string? publicBase = ResolvePublicBase(configuration);
@@ -242,19 +244,31 @@ public sealed class VercelBlobStorage(
         return client;
     }
 
-    public async Task PutAsync(string key, byte[] bytes, string contentType, CancellationToken token = default)
+    /// <summary>
+    /// The Blob API takes the pathname as a query parameter on the API root, not as the request path; sending
+    /// it as a path is answered with "Invalid pathname".
+    /// </summary>
+    private static string UploadQuery(string pathname) => "/?pathname=" + Uri.EscapeDataString(pathname);
+
+    private void AddUploadHeaders(HttpRequestMessage request, string contentType)
     {
-        RequireWrite("upload a file");
-        var pathname = MediaKeys.Normalize(key);
-        using var request = new HttpRequestMessage(HttpMethod.Put, "/" + pathname)
-        {
-            Content = new ByteArrayContent(bytes)
-        };
-        request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        request.Headers.TryAddWithoutValidation("x-vercel-blob-access", access);
         // The name is generated here, so the store must not add its own suffix: a saved URL has to find it again.
         request.Headers.TryAddWithoutValidation("x-add-random-suffix", "0");
         request.Headers.TryAddWithoutValidation("x-cache-control-max-age", "31536000");
         request.Headers.TryAddWithoutValidation("x-content-type", contentType);
+    }
+
+    public async Task PutAsync(string key, byte[] bytes, string contentType, CancellationToken token = default)
+    {
+        RequireWrite("upload a file");
+        var pathname = MediaKeys.Normalize(key);
+        using var request = new HttpRequestMessage(HttpMethod.Put, UploadQuery(pathname))
+        {
+            Content = new ByteArrayContent(bytes)
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        AddUploadHeaders(request, contentType);
         using var response = await Client().SendAsync(request, token);
         if (!response.IsSuccessStatusCode)
         {
@@ -268,11 +282,9 @@ public sealed class VercelBlobStorage(
     {
         RequireWrite("upload a file");
         var pathname = MediaKeys.Normalize(key);
-        using var request = new HttpRequestMessage(HttpMethod.Put, "/" + pathname) { Content = new StreamContent(content) };
+        using var request = new HttpRequestMessage(HttpMethod.Put, UploadQuery(pathname)) { Content = new StreamContent(content) };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-        request.Headers.TryAddWithoutValidation("x-add-random-suffix", "0");
-        request.Headers.TryAddWithoutValidation("x-cache-control-max-age", "31536000");
-        request.Headers.TryAddWithoutValidation("x-content-type", contentType);
+        AddUploadHeaders(request, contentType);
         using var response = await Client().SendAsync(request, token);
         if (!response.IsSuccessStatusCode)
         {

@@ -21,6 +21,19 @@ void Check(string name, bool ok, string? detail = null)
     if (!ok && detail is not null) Console.WriteLine("        " + detail);
 }
 
+static Dictionary<string, string> Query(string? url)
+{
+    var result = new Dictionary<string, string>(StringComparer.Ordinal);
+    var start = url?.IndexOf('?') ?? -1;
+    if (url is null || start < 0) return result;
+    foreach (var pair in url[(start + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
+    {
+        var parts = pair.Split('=', 2);
+        result[Uri.UnescapeDataString(parts[0])] = parts.Length > 1 ? Uri.UnescapeDataString(parts[1]) : string.Empty;
+    }
+    return result;
+}
+
 static IConfiguration Config(params (string Key, string Value)[] pairs) =>
     new ConfigurationBuilder()
         .AddInMemoryCollection(pairs.Select(pair => new KeyValuePair<string, string?>(pair.Key, pair.Value)))
@@ -43,7 +56,11 @@ Check("store id gives the public base url", store.PublicBase == "stubstore.publi
 
 await store.PutAsync("gallery/photo-1.webp", bytes, "image/webp");
 var put = api.LastCall(HttpMethod.Put);
-Check("upload calls PUT on the API host", put?.Url == "https://blob.vercel-storage.com/gallery/photo-1.webp", "got: " + put?.Url);
+Check("upload PUTs the API root with the pathname as a query parameter, which is the only shape the API takes",
+    put?.Url.StartsWith("https://blob.vercel-storage.com/?pathname=", StringComparison.Ordinal) == true &&
+    Query(put?.Url)["pathname"] == "gallery/photo-1.webp", "got: " + put?.Url);
+Check("upload states the store's access mode", put?.Headers.GetValueOrDefault("x-vercel-blob-access") == "public",
+    "got: " + put?.Headers.GetValueOrDefault("x-vercel-blob-access"));
 Check("upload sends the bearer token", put?.Headers.GetValueOrDefault("Authorization") == "Bearer " + token,
     "got: " + put?.Headers.GetValueOrDefault("Authorization"));
 Check("upload sends x-api-version 11", put?.Headers.GetValueOrDefault("x-api-version") == "11");
@@ -77,8 +94,8 @@ var sermon = new byte[3 * 1024 * 1024];
 Random.Shared.NextBytes(sermon);
 await store.PutStreamAsync("recordings/sermon.mp3", new MemoryStream(sermon), "audio/mpeg");
 var streamPut = api.LastCall(HttpMethod.Put);
-Check("streamed upload uses the same path and headers as the byte upload",
-    streamPut?.Url == "https://blob.vercel-storage.com/recordings/sermon.mp3" &&
+Check("streamed upload uses the same query and headers as the byte upload",
+    Query(streamPut?.Url)["pathname"] == "recordings/sermon.mp3" &&
     streamPut?.Headers.GetValueOrDefault("x-add-random-suffix") == "0" &&
     streamPut?.Headers.GetValueOrDefault("Content-Type") == "audio/mpeg");
 Check("streamed upload sends the whole stream, not a truncated buffer", streamPut?.BodyBytes == sermon.Length,
@@ -298,8 +315,13 @@ sealed class StubBlobApi : HttpMessageHandler
     private HttpResponseMessage Put(Uri uri, IReadOnlyDictionary<string, string> headers, byte[] body)
     {
         if (RejectNextPut) { RejectNextPut = false; return Json(HttpStatusCode.Forbidden, "{\"error\":\"forbidden\"}"); }
-        var pathname = uri.AbsolutePath.TrimStart('/');
+        // The real API reads the pathname from the query string and refuses it as the request path.
+        if (uri.AbsolutePath != "/")
+            return Json(HttpStatusCode.BadRequest, "{\"error\":{\"code\":\"bad_request\",\"message\":\"Invalid pathname\"}}");
+        var pathname = ParseQuery(uri.Query).GetValueOrDefault("pathname", string.Empty);
         if (pathname.Length == 0) return Json(HttpStatusCode.BadRequest, "{\"error\":\"pathname required\"}");
+        if (!headers.TryGetValue("x-vercel-blob-access", out var access) || access is not ("public" or "private"))
+            return Json(HttpStatusCode.BadRequest, "{\"error\":\"x-vercel-blob-access must be public or private\"}");
         if (!headers.TryGetValue("x-add-random-suffix", out var suffix) || suffix != "0")
             return Json(HttpStatusCode.BadRequest, "{\"error\":\"x-add-random-suffix must be 0 for a stable pathname\"}");
         if (!headers.TryGetValue("x-content-type", out var declared))
