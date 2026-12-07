@@ -9,7 +9,7 @@ using System.Text;
 namespace CovenantMedia.Controllers;
 public class LiveController(MediaDbContext db, IConfiguration configuration, LivePushNotificationService pushNotifications, ChurchAudioProbe audioProbe, LiveServiceResolver live) : Controller
 {
- private void SetNextService() { var next=CovenantMedia.Services.UpcomingServiceScheduler.Next(DateTime.UtcNow); ViewBag.NextServiceUtc=new DateTimeOffset(next.StartsAtUtc,TimeSpan.Zero); ViewBag.NextServiceName=next.Name; }
+ private void SetNextService() { var next=CovenantMedia.Services.UpcomingServiceScheduler.Next(DateTime.UtcNow); ViewBag.NextServiceUtc=CovenantMedia.Services.CountdownText.Instant(next.StartsAtUtc); ViewBag.NextServiceWat=CovenantMedia.Services.CountdownText.WatLabel(next.StartsAtUtc); ViewBag.NextServiceName=next.Name; }
  // Both live pages need the same schedule flags; the paused-stream note reads ScheduleLive.
  private void SetLiveView(LiveServiceState state) { SetNextService(); ViewBag.ScheduleLive=state.FromSchedule; ViewBag.ScheduleName=state.ScheduleName; }
  [HttpGet]

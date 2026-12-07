@@ -26,7 +26,10 @@ public class HomeController(MediaDbContext db, CovenantMedia.Services.LiveServic
   // The resolver already knows the scheduled window, so the progress line does not compute the schedule again.
   ViewBag.InProgressName = liveState.ScheduleName;
   ViewBag.ScheduleLive = liveState.FromSchedule;
-  ViewBag.NextServiceUtc = new DateTimeOffset(next.StartsAtUtc, TimeSpan.Zero).ToString("O");
+  // The browser parses this attribute and replaces the text inside the <time>; the text itself is the WAT
+  // time, so a visitor whose script never runs still reads the service time instead of a placeholder.
+  ViewBag.NextServiceUtc = CovenantMedia.Services.CountdownText.Instant(next.StartsAtUtc);
+  ViewBag.NextServiceWat = CovenantMedia.Services.CountdownText.WatLabel(next.StartsAtUtc);
   var liveId = liveState.Service?.Id;
  return View(new HomeViewModel {
    LiveService=liveState.Service,
