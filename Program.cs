@@ -104,6 +104,24 @@ if (args.Contains("--upload-media"))
  Console.WriteLine($"Uploaded {uploaded} file(s) from {sourceFolder} to {prefix} ({(media.IsRemote ? "Vercel Blob" : "this machine's disk")}).");
  return;
 }
+// Adds a service and its replay link from the command line, for a Sunday the media team has not entered yet.
+if (args.Contains("--add-service"))
+{
+ var position = Array.IndexOf(args, "--add-service");
+ if (position + 3 >= args.Length) throw new ArgumentException("A title, a UTC date/time and a recording URL are required.");
+ var when = DateTime.Parse(args[position + 2], System.Globalization.CultureInfo.InvariantCulture,
+  System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal);
+ var (link, platform) = CovenantMedia.Models.RecordingLinks.Identify(args[position + 3]);
+ if (platform is not ("youtube" or "facebook")) throw new ArgumentException("Use a YouTube or Facebook video link.");
+ using var scope = app.Services.CreateScope();
+ var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+ var service = new CovenantMedia.Models.Service { Title = args[position + 1], StartsAtUtc = when, IsPublished = true, IsLive = false };
+ if (platform == "youtube") service.YouTubeRecordingUrl = link; else service.FacebookRecordingUrl = link;
+ db.Services.Add(service);
+ await db.SaveChangesAsync();
+ Console.WriteLine($"Added service {service.Id}: {service.Title} on {service.StartsAtUtc:u} with a {platform} replay.");
+ return;
+}
 // Sets the theme of the month without opening the admin, for the hosting environment where there is no shell.
 if (args.Contains("--set-theme"))
 {

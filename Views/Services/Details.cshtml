@@ -41,6 +41,7 @@
  else if (youtubeRecordingEmbed is not null)
  {
   <div class="responsive-embed"><iframe src="@youtubeRecordingEmbed" title="@Model.Title — message video on YouTube" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+  <p class="subtle">If the recording does not play here, <a href="@Model.YouTubeRecordingUrl" target="_blank" rel="noopener">watch the service on YouTube</a>.</p>
  }
  else if (facebookRecordingEmbed is not null)
  {
