@@ -84,13 +84,12 @@ public class GalleryController(MediaDbContext db, GalleryStore store) : Controll
  {
   var photo=await db.GalleryPhotos.AsNoTracking().Include(x=>x.Album).SingleOrDefaultAsync(x=>x.Id==id);
   if(photo is null || photo.Album is null || (!photo.Album.Published && User.Identity?.IsAuthenticated!=true))return NotFound();
-  var path=store.PhotoPath(photo);
-  if(!System.IO.File.Exists(path))return NotFound();
+  // The bytes come from the media store, so a container that restarted still serves every photo.
+  var opened=await store.OpenPhotoAsync(photo, HttpContext.RequestAborted);
+  if(opened is null)return NotFound();
   Response.Headers["X-Content-Type-Options"]="nosniff";
   Response.Headers.CacheControl=photo.Album.Published?"public, max-age=86400":"private, no-store";
-  var extension=Path.GetExtension(path).ToLowerInvariant();
-  var contentType = extension switch { ".png" => "image/png", ".webp" => "image/webp", _ => "image/jpeg" };
-  return PhysicalFile(path,contentType);
+  return new FileStreamResult(opened.Value.Stream,opened.Value.ContentType);
  }
 }
 

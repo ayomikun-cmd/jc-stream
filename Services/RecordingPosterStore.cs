@@ -3,15 +3,16 @@ using System.Text.RegularExpressions;
 namespace CovenantMedia.Services;
 
 /// <summary>
-/// Saves a replay poster frame under wwwroot/images/messages so the site owns the picture. Facebook's poster
-/// URLs are signed and expire, so linking to them would leave the archive with broken images.
+/// Saves a replay poster frame into the media store so the site owns the picture; Facebook's poster URLs are
+/// signed and expire, so linking to them would leave the archive with broken images. The public URL shape
+/// (/images/messages/…) is unchanged, and /images/messages/{file} serves the stored bytes.
 /// </summary>
-public class RecordingPosterStore(IWebHostEnvironment environment, ImageOptimizer images)
+public class RecordingPosterStore(IMediaStorage storage, ImageOptimizer images)
 {
     public const string UrlPrefix = "/images/messages/";
 
-    /// <summary>Writes the image and returns its public path, or null when the bytes are not a usable image.</summary>
-    public string? Save(byte[] bytes, string? contentType, string title)
+    /// <summary>Stores the image and returns its public path, or null when the bytes are not a usable image.</summary>
+    public async Task<string?> SaveAsync(byte[] bytes, string? contentType, string title, CancellationToken token = default)
     {
         var extension = ExtensionFor(bytes, contentType);
         if (extension is null || bytes.Length == 0) return null;
@@ -23,23 +24,28 @@ public class RecordingPosterStore(IWebHostEnvironment environment, ImageOptimize
             if (webp is not null) { bytes = webp; extension = ".webp"; }
         }
 
-        var folder = Path.Combine(environment.WebRootPath, "images", "messages");
-        Directory.CreateDirectory(folder);
-        var name = $"{DateTime.UtcNow:yyyyMMddHHmmss}-{Slug(title)}";
-        var path = Path.Combine(folder, name + extension);
-        for (var copy = 2; File.Exists(path); copy++) path = Path.Combine(folder, $"{name}-{copy}{extension}");
-        File.WriteAllBytes(path, bytes);
-        return UrlPrefix + Path.GetFileName(path);
+        var name = $"{DateTime.UtcNow:yyyyMMddHHmmss}-{Slug(title)}{extension}";
+        if (await storage.ExistsAsync(MediaKeys.Posters + name, token))
+            name = $"{DateTime.UtcNow:yyyyMMddHHmmss}-{Slug(title)}-{Guid.NewGuid().ToString("N")[..6]}{extension}";
+        await storage.PutAsync(MediaKeys.Posters + name, bytes, MediaKeys.ContentType(name), token);
+        return UrlPrefix + name;
     }
 
     /// <summary>Removes a poster this site saved earlier, never a committed /images file it did not create.</summary>
-    public void Delete(string? url)
+    public Task DeleteAsync(string? url)
     {
-        if (string.IsNullOrWhiteSpace(url) || !url.StartsWith(UrlPrefix, StringComparison.Ordinal)) return;
+        if (string.IsNullOrWhiteSpace(url) || !url.StartsWith(UrlPrefix, StringComparison.Ordinal)) return Task.CompletedTask;
         var name = Path.GetFileName(url);
-        if (name.Length == 0 || name.Contains("..", StringComparison.Ordinal)) return;
-        var path = Path.Combine(environment.WebRootPath, "images", "messages", name);
-        try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { }
+        if (name.Length == 0 || name.Contains("..", StringComparison.Ordinal)) return Task.CompletedTask;
+        return storage.DeleteAsync(MediaKeys.Posters + name);
+    }
+
+    public async Task<Stream?> OpenAsync(string file, CancellationToken token = default)
+    {
+        var name = Path.GetFileName(file);
+        return name.Length == 0 || name.Contains("..", StringComparison.Ordinal)
+            ? null
+            : await storage.OpenAsync(MediaKeys.Posters + name, token);
     }
 
     private static string? ExtensionFor(byte[] bytes, string? contentType)

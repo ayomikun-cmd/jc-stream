@@ -1,11 +1,18 @@
 using CovenantMedia.Models;
 using System.Text.Json;
 namespace CovenantMedia.Services;
-public class GalleryStore(IWebHostEnvironment environment, IConfiguration configuration)
+
+/// <summary>
+/// Gallery photo files. Uploaded photos live in the media store (Vercel Blob in production, App_Data/Gallery
+/// locally); the photos that ship with the site stay in wwwroot/images. The legacy albums.json catalog is only
+/// read once, on the first start after the move to Postgres, so it is kept as it was.
+/// </summary>
+public class GalleryStore(IWebHostEnvironment environment, IConfiguration configuration, IMediaStorage storage)
 {
  private readonly SemaphoreSlim gate = new(1,1);
  public string DirectoryPath => configuration["Gallery:StoragePath"] ?? Path.Combine(environment.ContentRootPath,"App_Data","Gallery");
  private string Catalog => Path.Combine(DirectoryPath,"albums.json");
+
  private List<GalleryAlbum> Read()
  {
   if (!File.Exists(Catalog)) return [new GalleryAlbum { Id="church-family", Title="Our church family", Published=true, Photos=new[]{"worship.jpg","congregation-wide.png","congregation-joy.png","church-altar.png","church-thanksgiving.png","congregation-fellowship.png"}.Select(file=>new GalleryPhoto{Id=Path.GetFileNameWithoutExtension(file), File=file,Seed=true,Caption=SeedCaption(file),AltText=SeedAltText(file)}).ToList() }];
@@ -58,15 +65,43 @@ public class GalleryStore(IWebHostEnvironment environment, IConfiguration config
   try { Directory.CreateDirectory(DirectoryPath);var albums=Read();update(albums);var temp=Catalog+".tmp";await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(albums));File.Move(temp,Catalog,true); }
   finally{gate.Release();}
  }
- public string PhotoPath(GalleryPhoto photo)
+
+ /// <summary>Where an uploaded photo is stored; seed photos are never stored, they ship with the site.</summary>
+ public string KeyFor(GalleryPhoto photo) => MediaKeys.Gallery + Path.GetFileName(photo.File);
+
+ /// <summary>The photo's bytes and content type: seed photos from wwwroot/images, everything else from the store.</summary>
+ public async Task<(Stream Stream, string ContentType)?> OpenPhotoAsync(GalleryPhoto photo, CancellationToken token = default)
  {
   var file = Path.GetFileName(photo.File);
-  var original = photo.Seed ? Path.Combine(environment.WebRootPath,"images",file) : Path.Combine(DirectoryPath,file);
   if (photo.Seed)
   {
-   var optimized = Path.Combine(environment.WebRootPath,"images",Path.GetFileNameWithoutExtension(file)+".webp");
-   if (File.Exists(optimized)) return optimized;
+   var optimized = Path.Combine(environment.WebRootPath, "images", Path.GetFileNameWithoutExtension(file) + ".webp");
+   var path = File.Exists(optimized) ? optimized : Path.Combine(environment.WebRootPath, "images", file);
+   if (!File.Exists(path)) return null;
+   return (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous),MediaKeys.ContentType(path));
   }
-  return original;
+  var stream = await storage.OpenAsync(KeyFor(photo), token);
+  return stream is null ? null : (stream, MediaKeys.ContentType(file));
  }
+
+ public Task SavePhotoAsync(GalleryPhoto photo, byte[] bytes, CancellationToken token = default) =>
+  storage.PutAsync(KeyFor(photo), bytes, MediaKeys.ContentType(photo.File), token);
+
+ public async Task<byte[]?> ReadPhotoAsync(GalleryPhoto photo, CancellationToken token = default)
+ {
+  await using var stream = await storage.OpenAsync(KeyFor(photo), token);
+  if (stream is null) return null;
+  using var buffer = new MemoryStream();
+  await stream.CopyToAsync(buffer, token);
+  return buffer.ToArray();
+ }
+
+ public async Task<bool> PhotoExistsAsync(GalleryPhoto photo, CancellationToken token = default) =>
+  photo.Seed ? await Task.FromResult(true) : await storage.ExistsAsync(KeyFor(photo), token);
+
+ public Task DeletePhotoAsync(GalleryPhoto photo, CancellationToken token = default) =>
+  photo.Seed ? Task.CompletedTask : storage.DeleteAsync(KeyFor(photo), token);
+
+ /// <summary>Every uploaded photo file name in the store, for recovery and backups.</summary>
+ public Task<IReadOnlyList<string>> StoredPhotoFilesAsync(CancellationToken token = default) => storage.ListAsync(MediaKeys.Gallery, token);
 }

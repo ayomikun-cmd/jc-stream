@@ -21,6 +21,9 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<CovenantMedia.Infrastructure.SchemaStatus>();
 // Brotli/Gzip for HTML, JSON and static assets. Compression over HTTPS is off by default.
 builder.Services.AddResponseCompression(o => { o.EnableForHttps = true; o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(new[] { "text/html" }); });
+// Uploaded files go to Vercel Blob when BLOB_READ_WRITE_TOKEN is set, and to App_Data/wwwroot otherwise; a
+// container's disk disappears when it scales to zero. See Services/MediaStorage.cs.
+CovenantMedia.Services.MediaStorageRegistration.AddMediaStorage(builder.Services, builder.Configuration);
 builder.Services.AddSingleton<CovenantMedia.Services.GalleryStore>();
 builder.Services.AddSingleton<CovenantMedia.Services.PastoralMessageStore>();
 // Sermon audio uploaded from the service editor; see Services/RecordingAudioStore.cs.
@@ -78,6 +81,27 @@ if (args.Contains("--export-content") || args.Contains("--import-content"))
  var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
  if(command == "--export-content") await ContentBackup.ExportAsync(db, args[position+1]);
  else await ContentBackup.ImportAsync(db, args[position+1]);
+ return;
+}
+// Pushes files that already exist on this machine (an old backup's media folders) into the configured store.
+if (args.Contains("--upload-media"))
+{
+ var position = Array.IndexOf(args, "--upload-media");
+ if (position + 2 >= args.Length) throw new ArgumentException("A folder and a target prefix (gallery/, recordings/ or messages/) are required.");
+ var sourceFolder = args[position + 1];
+ var prefix = args[position + 2].TrimEnd('/') + "/";
+ if (!Directory.Exists(sourceFolder)) throw new DirectoryNotFoundException(sourceFolder);
+ var media = app.Services.GetRequiredService<CovenantMedia.Services.IMediaStorage>();
+ var uploaded = 0;
+ foreach (var file in Directory.EnumerateFiles(sourceFolder, "*", SearchOption.AllDirectories).OrderBy(x => x, StringComparer.Ordinal))
+ {
+  var fileName = Path.GetFileName(file);
+  if (fileName.Length == 0) continue;
+  await using var content = File.OpenRead(file);
+  await media.PutStreamAsync(prefix + fileName, content, CovenantMedia.Services.MediaKeys.ContentType(fileName));
+  uploaded++;
+ }
+ Console.WriteLine($"Uploaded {uploaded} file(s) from {sourceFolder} to {prefix} ({(media.IsRemote ? "Vercel Blob" : "this machine's disk")}).");
  return;
 }
 // Sets the theme of the month without opening the admin, for the hosting environment where there is no shell.
@@ -217,16 +241,24 @@ app.MapGet("/health", async (MediaDbContext db, CovenantMedia.Infrastructure.Sch
   schema = !canReach ? "unknown" : schema.IsCurrent == true ? "current" : "error",
   pendingMigrations = schema.PendingCount,
   note = schema.Reason,
+  // "disk" means uploads land on the container's own filesystem and are lost when it scales to zero.
+  storage = app.Services.GetRequiredService<CovenantMedia.Services.IMediaStorage>().IsRemote ? "vercel-blob" : "disk",
   // "unavailable" means photos are stored in their original format; see Infrastructure/NativeSkiaLibrary.cs.
   imageLibrary = CovenantMedia.Infrastructure.NativeSkiaLibrary.UnavailableReason is null ? "ok" : "unavailable",
   imageNote = CovenantMedia.Infrastructure.NativeSkiaLibrary.UnavailableReason
  }, statusCode: healthy ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
 });
 // Serves uploaded sermon audio. Range processing keeps seeking inside the admin and public players working.
-app.MapGet("/recordings/{file}", (string file, CovenantMedia.Services.RecordingAudioStore recordings) =>
+app.MapGet("/recordings/{file}", async (string file, CovenantMedia.Services.RecordingAudioStore recordings) =>
 {
- var path = recordings.PathFor(CovenantMedia.Services.RecordingAudioStore.UrlPrefix + file);
- return path is null || !File.Exists(path) ? Results.NotFound() : Results.File(path, "audio/mpeg", enableRangeProcessing: true);
+ var stream = await recordings.OpenAsync(CovenantMedia.Services.RecordingAudioStore.UrlPrefix + file);
+ return stream is null ? Results.NotFound() : Results.Stream(stream, "audio/mpeg", enableRangeProcessing: true);
+});
+// Replay posters are stored off the container's disk; committed /images files are still served as static files.
+app.MapGet("/images/messages/{file}", async (string file, CovenantMedia.Services.RecordingPosterStore posters) =>
+{
+ var stream = await posters.OpenAsync(file);
+ return stream is null ? Results.NotFound() : Results.Stream(stream, CovenantMedia.Services.MediaKeys.ContentType(file));
 });
 // A page view or a player start. Small, anonymous and same-origin only: nothing personal is stored.
 app.MapPost("/api/traffic", async (HttpContext context, CovenantMedia.Services.TrafficLog traffic) =>

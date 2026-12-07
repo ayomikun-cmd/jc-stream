@@ -10,29 +10,32 @@ namespace CovenantMedia.Areas.Admin.Controllers;
 
 /// <summary>
 /// Downloads one zip holding every kind of content plus the uploaded audio, gallery photos and posters.
-/// The deploy never deletes uploads, but nothing on a shared host is a second copy: this is how the church
-/// keeps one somewhere else.
+/// The files come from the media store (Vercel Blob in production), so the archive is complete even though the
+/// container's own disk is empty.
 /// </summary>
 [Area("Admin"), Authorize]
-public sealed class BackupController(MediaDbContext db, IWebHostEnvironment environment, GalleryStore gallery) : Controller
+public sealed class BackupController(MediaDbContext db, IMediaStorage storage) : Controller
 {
     public async Task<IActionResult> Index()
     {
+        var token = HttpContext.RequestAborted;
         ViewData["Title"] = "Backups";
-        ViewBag.Services = await db.Services.CountAsync();
-        ViewBag.Albums = await db.GalleryAlbums.CountAsync();
-        ViewBag.Photos = await db.GalleryPhotos.CountAsync();
-        ViewBag.Testimonies = await db.Testimonies.CountAsync();
-        ViewBag.Requests = await db.VisitorRequests.CountAsync();
-        ViewBag.AudioFiles = CountFiles(Path.Combine(environment.ContentRootPath, "App_Data", "recordings"), "*.mp3");
-        ViewBag.GalleryFiles = CountFiles(gallery.DirectoryPath, "*.*");
-        ViewBag.PosterFiles = CountFiles(Path.Combine(environment.WebRootPath, "images", "messages"), "*.*");
+        ViewBag.Services = await db.Services.CountAsync(token);
+        ViewBag.Albums = await db.GalleryAlbums.CountAsync(token);
+        ViewBag.Photos = await db.GalleryPhotos.CountAsync(token);
+        ViewBag.Testimonies = await db.Testimonies.CountAsync(token);
+        ViewBag.Requests = await db.VisitorRequests.CountAsync(token);
+        ViewBag.AudioFiles = (await storage.ListAsync(MediaKeys.Recordings, token)).Count;
+        ViewBag.GalleryFiles = (await storage.ListAsync(MediaKeys.Gallery, token)).Count;
+        ViewBag.PosterFiles = (await storage.ListAsync(MediaKeys.Posters, token)).Count;
+        ViewBag.Storage = storage.IsRemote ? "Vercel Blob" : "this server's disk";
         return View();
     }
 
     [HttpGet]
     public async Task<IActionResult> Download()
     {
+        var token = HttpContext.RequestAborted;
         var name = $"jc-stream-backup-{DateTime.UtcNow:yyyy-MM-dd-HHmm}.zip";
         // The archive is built in a temporary file first: ZipArchive writes synchronously, which Kestrel
         // refuses to do on the response body. The file is removed when the download finishes.
@@ -45,9 +48,9 @@ public sealed class BackupController(MediaDbContext db, IWebHostEnvironment envi
             using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
             {
                 zip.CreateEntryFromFile(contentFile, "content.json", CompressionLevel.Optimal);
-                AddFolder(zip, Path.Combine(environment.ContentRootPath, "App_Data", "recordings"), "App_Data/recordings");
-                AddFolder(zip, gallery.DirectoryPath, "App_Data/Gallery");
-                AddFolder(zip, Path.Combine(environment.WebRootPath, "images", "messages"), "wwwroot/images/messages");
+                await AddStoredAsync(zip, storage, MediaKeys.Recordings, "App_Data/recordings", token);
+                await AddStoredAsync(zip, storage, MediaKeys.Gallery, "App_Data/Gallery", token);
+                await AddStoredAsync(zip, storage, MediaKeys.Posters, "wwwroot/images/messages", token);
 
                 var manifest = zip.CreateEntry("manifest.json", CompressionLevel.Optimal);
                 await using var stream = manifest.Open();
@@ -55,16 +58,17 @@ public sealed class BackupController(MediaDbContext db, IWebHostEnvironment envi
                 {
                     createdUtc = DateTime.UtcNow,
                     app = "RCCG Jesus Covenant",
+                    storage = storage.IsRemote ? "vercel-blob" : "disk",
                     note = "content.json holds the database content; the folders hold the uploaded files. Keep this file private.",
                     counts = new
                     {
-                        services = await db.Services.CountAsync(),
-                        albums = await db.GalleryAlbums.CountAsync(),
-                        photos = await db.GalleryPhotos.CountAsync(),
-                        testimonies = await db.Testimonies.CountAsync(),
-                        requests = await db.VisitorRequests.CountAsync()
+                        services = await db.Services.CountAsync(token),
+                        albums = await db.GalleryAlbums.CountAsync(token),
+                        photos = await db.GalleryPhotos.CountAsync(token),
+                        testimonies = await db.Testimonies.CountAsync(token),
+                        requests = await db.VisitorRequests.CountAsync(token)
                     }
-                });
+                }, cancellationToken: token);
             }
         }
         catch
@@ -83,26 +87,16 @@ public sealed class BackupController(MediaDbContext db, IWebHostEnvironment envi
         return File(download, "application/zip", name);
     }
 
-    private static int CountFiles(string folder, string pattern)
+    /// <summary>Copies every stored file under a prefix into the archive; one unreadable file never sinks the rest.</summary>
+    private static async Task AddStoredAsync(ZipArchive zip, IMediaStorage storage, string prefix, string folder, CancellationToken token)
     {
-        try { return Directory.Exists(folder) ? Directory.EnumerateFiles(folder, pattern).Count() : 0; }
-        catch (IOException) { return 0; }
-        catch (UnauthorizedAccessException) { return 0; }
-    }
-
-    private static void AddFolder(ZipArchive zip, string folder, string prefix)
-    {
-        if (!Directory.Exists(folder)) return;
-        foreach (var file in Directory.EnumerateFiles(folder))
+        foreach (var fileName in await storage.ListAsync(prefix, token))
         {
-            try
-            {
-                var info = new FileInfo(file);
-                if (info.Length == 0) continue;
-                zip.CreateEntryFromFile(file, $"{prefix}/{Path.GetFileName(file)}", CompressionLevel.NoCompression);
-            }
-            catch (IOException) { /* a file open in a player: skip it, the next backup will carry it */ }
-            catch (UnauthorizedAccessException) { }
+            await using var source = await storage.OpenAsync(prefix + fileName, token);
+            if (source is null) continue;
+            var entry = zip.CreateEntry($"{folder}/{fileName}", CompressionLevel.NoCompression);
+            await using var entryStream = entry.Open();
+            await source.CopyToAsync(entryStream, token);
         }
     }
 }

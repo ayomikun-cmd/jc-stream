@@ -55,7 +55,7 @@ public sealed class PodcastController(MediaDbContext db, IConfiguration configur
         {
             var pageUrl = $"{origin}/Services/Details/{episode.Id}";
             var audioUrl = SiteOrigin.Absolute(origin, episode.AudioRecordingUrl);
-            var byteLength = ManagedLength(episode.AudioRecordingUrl);
+            var byteLength = await ManagedLengthAsync(episode.AudioRecordingUrl);
             var description = string.IsNullOrWhiteSpace(episode.Description)
                 ? $"{(episode.Speaker?.Name ?? ChurchContact.Name)} preaches from {episode.Scripture ?? "the Word"}."
                 : episode.Description!;
@@ -88,10 +88,5 @@ public sealed class PodcastController(MediaDbContext db, IConfiguration configur
     }
 
     /// <summary>The real byte size for a file this site stores; external audio cannot be measured here.</summary>
-    private long ManagedLength(string? url)
-    {
-        var path = recordings.PathFor(url);
-        try { return path is not null && System.IO.File.Exists(path) ? new FileInfo(path).Length : 0; }
-        catch (IOException) { return 0; }
-    }
+    private async Task<long> ManagedLengthAsync(string? url) => await recordings.LengthAsync(url) ?? 0;
 }

@@ -92,14 +92,14 @@ public class ServicesController(MediaDbContext db, CovenantMedia.Services.LivePu
    {
     await db.SaveChangesAsync();
     // Only now is the previous recording unreferenced; an external URL is never touched by Delete.
-    if (uploadedAudio is not null) sermonAudio.Delete(replacedAudio);
+    if (uploadedAudio is not null) await sermonAudio.DeleteAsync(replacedAudio);
     if (input.IsLive && !wasLive) await pushNotifications.NotifyLiveAsync(input.Title);
     TempData["Notice"]=uploadedAudio is null ? "Service saved." : "Service saved. The uploaded audio is now this message's recording."; return RedirectToAction(nameof(Index));
    }
-   catch(DbUpdateConcurrencyException) { sermonAudio.Delete(uploadedAudio); ModelState.AddModelError("","This service changed in another session. Reload the page before saving again."); }
-   catch(DbUpdateException) { sermonAudio.Delete(uploadedAudio); ModelState.AddModelError("","Unable to save. Check whether another service was marked live, then retry."); }
+   catch(DbUpdateConcurrencyException) { await sermonAudio.DeleteAsync(uploadedAudio); ModelState.AddModelError("","This service changed in another session. Reload the page before saving again."); }
+   catch(DbUpdateException) { await sermonAudio.DeleteAsync(uploadedAudio); ModelState.AddModelError("","Unable to save. Check whether another service was marked live, then retry."); }
    // The visitor closed the page mid-save: drop the file instead of leaving one the database never points at.
-   catch(OperationCanceledException) { sermonAudio.Delete(uploadedAudio); throw; }
+   catch(OperationCanceledException) { await sermonAudio.DeleteAsync(uploadedAudio); throw; }
   }
   await Lists(); return View("Edit",input);
  }

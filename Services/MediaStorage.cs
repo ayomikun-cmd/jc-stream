@@ -1,0 +1,312 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace CovenantMedia.Services;
+
+/// <summary>
+/// Where uploaded files live. On the Vercel container the disk is thrown away when the site scales to zero,
+/// so production keeps them in Vercel Blob; a local run and the shared host keep them in App_Data and wwwroot
+/// exactly as before. Keys are always "folder/file" with a flat file name, never a path from a visitor.
+/// </summary>
+public interface IMediaStorage
+{
+    /// <summary>True when files outlive this process (Vercel Blob).</summary>
+    bool IsRemote { get; }
+    Task PutAsync(string key, byte[] bytes, string contentType, CancellationToken token = default);
+    /// <summary>For a large upload (a sermon MP3) that must not be held in memory.</summary>
+    Task PutStreamAsync(string key, Stream content, string contentType, CancellationToken token = default);
+    Task<Stream?> OpenAsync(string key, CancellationToken token = default);
+    Task<bool> ExistsAsync(string key, CancellationToken token = default);
+    Task DeleteAsync(string key, CancellationToken token = default);
+    Task<long?> LengthAsync(string key, CancellationToken token = default);
+    /// <summary>Every stored file name under a folder prefix such as "gallery/".</summary>
+    Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken token = default);
+}
+
+public static class MediaKeys
+{
+    public const string Gallery = "gallery/";
+    public const string Recordings = "recordings/";
+    public const string Posters = "messages/";
+    public const string Inbox = "inbox/";
+
+    /// <summary>Only a flat, generated file name is accepted; a key can never escape its folder.</summary>
+    public static string Normalize(string key)
+    {
+        var name = Path.GetFileName(key);
+        if (string.IsNullOrWhiteSpace(name) || name.Contains("..", StringComparison.Ordinal) || name != name.Trim())
+            throw new ArgumentException("Invalid media key.", nameof(key));
+        var folder = key[..(key.Length - key.TrimStart('/').Length)];
+        var prefix = key.StartsWith(Gallery, StringComparison.Ordinal) ? Gallery
+            : key.StartsWith(Recordings, StringComparison.Ordinal) ? Recordings
+            : key.StartsWith(Posters, StringComparison.Ordinal) ? Posters
+            : key.StartsWith(Inbox, StringComparison.Ordinal) ? Inbox
+            : throw new ArgumentException("Unknown media folder.", nameof(key));
+        return prefix + name;
+    }
+
+    public static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".webp" => "image/webp",
+        ".gif" => "image/gif",
+        ".mp3" => "audio/mpeg",
+        ".mp4" => "video/mp4",
+        ".m3u8" => "application/vnd.apple.mpegurl",
+        _ => "image/jpeg"
+    };
+}
+
+/// <summary>Files on this machine: App_Data/Gallery, App_Data/recordings, wwwroot/images/messages, the social inbox.</summary>
+public sealed class DiskMediaStorage(IWebHostEnvironment environment) : IMediaStorage
+{
+    public bool IsRemote => false;
+
+    private string FolderFor(string key) => key.StartsWith(MediaKeys.Gallery, StringComparison.Ordinal)
+        ? Path.Combine(environment.ContentRootPath, "App_Data", "Gallery")
+        : key.StartsWith(MediaKeys.Recordings, StringComparison.Ordinal)
+            ? Path.Combine(environment.ContentRootPath, "App_Data", "recordings")
+            : key.StartsWith(MediaKeys.Posters, StringComparison.Ordinal)
+                ? Path.Combine(environment.WebRootPath, "images", "messages")
+                : key.StartsWith(MediaKeys.Inbox, StringComparison.Ordinal)
+                    ? Path.Combine(environment.ContentRootPath, "App_Data", "SocialInbox")
+                    : Path.Combine(environment.ContentRootPath, "App_Data", "media");
+
+    private string PathFor(string key) => Path.Combine(FolderFor(key), Path.GetFileName(key));
+
+    public async Task PutAsync(string key, byte[] bytes, string contentType, CancellationToken token = default)
+    {
+        var path = PathFor(MediaKeys.Normalize(key));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllBytesAsync(path, bytes, token);
+    }
+
+    public async Task PutStreamAsync(string key, Stream content, string contentType, CancellationToken token = default)
+    {
+        // Written under a .part name and renamed at the end, so a dropped connection never leaves a half MP3.
+        var path = PathFor(MediaKeys.Normalize(key));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var part = path + ".part";
+        try
+        {
+            await using (var write = File.Create(part))
+                await content.CopyToAsync(write, 81920, token);
+            File.Move(part, path, true);
+        }
+        catch
+        {
+            try { if (File.Exists(part)) File.Delete(part); } catch (IOException) { }
+            throw;
+        }
+    }
+
+    public Task<Stream?> OpenAsync(string key, CancellationToken token = default)
+    {
+        var path = PathFor(MediaKeys.Normalize(key));
+        Stream? stream = File.Exists(path)
+            ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous)
+            : null;
+        return Task.FromResult(stream);
+    }
+
+    public Task<bool> ExistsAsync(string key, CancellationToken token = default) => Task.FromResult(File.Exists(PathFor(MediaKeys.Normalize(key))));
+
+    public Task DeleteAsync(string key, CancellationToken token = default)
+    {
+        var path = PathFor(MediaKeys.Normalize(key));
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (IOException) { /* still open in a visitor's player: the row is gone either way */ }
+        catch (UnauthorizedAccessException) { }
+        return Task.CompletedTask;
+    }
+
+    public Task<long?> LengthAsync(string key, CancellationToken token = default)
+    {
+        var path = PathFor(MediaKeys.Normalize(key));
+        return Task.FromResult(File.Exists(path) ? (long?)new FileInfo(path).Length : null);
+    }
+
+    public Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken token = default)
+    {
+        var folder = FolderFor(prefix);
+        if (!Directory.Exists(folder)) return Task.FromResult<IReadOnlyList<string>>([]);
+        var names = Directory.EnumerateFiles(folder)
+            .Select(Path.GetFileName)
+            .Where(name => !string.IsNullOrEmpty(name))
+            .Select(name => name!)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return Task.FromResult<IReadOnlyList<string>>(names);
+    }
+}
+
+/// <summary>
+/// Vercel Blob. Uploads go to https://blob.vercel-storage.com and are read back through the blob's own URL, so
+/// nothing depends on the container's disk. Enabled only when BLOB_READ_WRITE_TOKEN is present, which Vercel
+/// adds when a Blob store is connected to the project.
+/// </summary>
+public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration configuration, ILogger<VercelBlobStorage> logger) : IMediaStorage
+{
+    private const string ClientName = "vercel-blob";
+    private const string ApiVersion = "11";
+    private readonly string? token = configuration["BLOB_READ_WRITE_TOKEN"];
+
+    public bool IsRemote => true;
+
+    private HttpClient Client()
+    {
+        var client = factory.CreateClient(ClientName);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        client.DefaultRequestHeaders.Add("x-api-version", ApiVersion);
+        return client;
+    }
+
+    public async Task PutAsync(string key, byte[] bytes, string contentType, CancellationToken token = default)
+    {
+        var pathname = MediaKeys.Normalize(key);
+        using var request = new HttpRequestMessage(HttpMethod.Put, "/" + pathname)
+        {
+            Content = new ByteArrayContent(bytes)
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        // The name is generated here, so the store must not add its own suffix: a saved URL has to find it again.
+        request.Headers.TryAddWithoutValidation("x-add-random-suffix", "0");
+        request.Headers.TryAddWithoutValidation("x-cache-control-max-age", "31536000");
+        request.Headers.TryAddWithoutValidation("x-content-type", contentType);
+        using var response = await Client().SendAsync(request, token);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(token);
+            logger.LogError("Vercel Blob refused {Key} ({Status}): {Body}", pathname, (int)response.StatusCode, body.Length > 300 ? body[..300] : body);
+            throw new IOException($"Blob storage refused the upload ({(int)response.StatusCode}).");
+        }
+    }
+
+    public async Task PutStreamAsync(string key, Stream content, string contentType, CancellationToken token = default)
+    {
+        var pathname = MediaKeys.Normalize(key);
+        using var request = new HttpRequestMessage(HttpMethod.Put, "/" + pathname) { Content = new StreamContent(content) };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        request.Headers.TryAddWithoutValidation("x-add-random-suffix", "0");
+        request.Headers.TryAddWithoutValidation("x-cache-control-max-age", "31536000");
+        request.Headers.TryAddWithoutValidation("x-content-type", contentType);
+        using var response = await Client().SendAsync(request, token);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(token);
+            logger.LogError("Vercel Blob refused {Key} ({Status}): {Body}", pathname, (int)response.StatusCode, body.Length > 300 ? body[..300] : body);
+            throw new IOException($"Blob storage refused the upload ({(int)response.StatusCode}).");
+        }
+    }
+
+    public async Task<Stream?> OpenAsync(string key, CancellationToken token = default)
+    {
+        var url = await FindUrlAsync(MediaKeys.Normalize(key), token);
+        if (url is null) return null;
+        using var client = factory.CreateClient(ClientName);
+        var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
+        if (!response.IsSuccessStatusCode)
+        {
+            response.Dispose();
+            logger.LogWarning("Blob {Key} could not be read ({Status}).", key, (int)response.StatusCode);
+            return null;
+        }
+        return await response.Content.ReadAsStreamAsync(token);
+    }
+
+    public async Task<bool> ExistsAsync(string key, CancellationToken token = default) =>
+        await FindUrlAsync(MediaKeys.Normalize(key), token) is not null;
+
+    public async Task DeleteAsync(string key, CancellationToken token = default)
+    {
+        var pathname = MediaKeys.Normalize(key);
+        var url = await FindUrlAsync(pathname, token);
+        if (url is null) return;
+        using var response = await Client().PostAsJsonAsync("/delete", new { urls = new[] { url } }, token);
+        if (!response.IsSuccessStatusCode)
+            logger.LogWarning("Blob {Key} could not be deleted ({Status}).", pathname, (int)response.StatusCode);
+    }
+
+    public async Task<long?> LengthAsync(string key, CancellationToken token = default)
+    {
+        var blob = await FindAsync(MediaKeys.Normalize(key), token);
+        return blob?.Size;
+    }
+
+    public async Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken token = default)
+    {
+        var names = new List<string>();
+        string? cursor = null;
+        try
+        {
+            do
+            {
+                var query = $"/?prefix={Uri.EscapeDataString(prefix)}&limit=1000" + (cursor is null ? "" : $"&cursor={Uri.EscapeDataString(cursor)}");
+                using var client = Client();
+                var page = await client.GetFromJsonAsync<BlobList>(query, token);
+                if (page?.Blobs is null) break;
+                names.AddRange(page.Blobs.Select(blob => Path.GetFileName(blob.Pathname)).Where(name => !string.IsNullOrEmpty(name))!);
+                cursor = page.HasMore ? page.Cursor : null;
+            } while (cursor is not null);
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            logger.LogWarning("Blob listing failed for {Prefix} ({ErrorType}).", prefix, error.GetType().Name);
+        }
+        return names.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private async Task<string?> FindUrlAsync(string pathname, CancellationToken token)
+    {
+        var blob = await FindAsync(pathname, token);
+        return blob?.Url;
+    }
+
+    /// <summary>The blob metadata for one pathname, or null. The list endpoint is the only lookup the API offers.</summary>
+    private async Task<BlobItem?> FindAsync(string pathname, CancellationToken token)
+    {
+        try
+        {
+            using var client = Client();
+            var page = await client.GetFromJsonAsync<BlobList>($"/?prefix={Uri.EscapeDataString(pathname)}&limit=100", token);
+            return page?.Blobs?.FirstOrDefault(blob => string.Equals(blob.Pathname, pathname, StringComparison.Ordinal));
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            logger.LogWarning("Blob lookup failed for {Key} ({ErrorType}).", pathname, error.GetType().Name);
+            return null;
+        }
+    }
+
+    private sealed record BlobList(List<BlobItem>? Blobs, bool HasMore, string? Cursor);
+    private sealed record BlobItem(string Url, string Pathname, long Size);
+}
+
+public static class MediaStorageRegistration
+{
+    /// <summary>
+    /// Blob when the token is configured, disk otherwise. A missing token must never break the site: the disk
+    /// path is exactly what the app did before, so a deploy without the store still uploads and serves files.
+    /// </summary>
+    public static IServiceCollection AddMediaStorage(this IServiceCollection services, IConfiguration configuration)
+    {
+        if (!string.IsNullOrWhiteSpace(configuration["BLOB_READ_WRITE_TOKEN"]))
+        {
+            services.AddHttpClient(VercelBlobStorageClient, client =>
+            {
+                client.BaseAddress = new Uri("https://blob.vercel-storage.com");
+                client.Timeout = TimeSpan.FromMinutes(5);
+            });
+            services.AddSingleton<IMediaStorage, VercelBlobStorage>();
+        }
+        else
+        {
+            services.AddSingleton<IMediaStorage, DiskMediaStorage>();
+        }
+        return services;
+    }
+
+    public const string VercelBlobStorageClient = "vercel-blob";
+}

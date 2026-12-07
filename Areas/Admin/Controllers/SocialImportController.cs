@@ -35,9 +35,9 @@ public sealed class SocialImportController(MediaDbContext db, GalleryStore store
     {
         var item = await db.SocialImportPhotos.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
         if (item is null || item.Status != SocialImportStatus.Pending) return NotFound();
-        var path = InboxFile(item);
-        if (!System.IO.File.Exists(path)) return NotFound();
-        return PhysicalFile(path, Path.GetExtension(path).ToLowerInvariant() switch
+        var stream = await importer.OpenInboxAsync(item.File, HttpContext.RequestAborted);
+        if (stream is null) return NotFound();
+        return File(stream, Path.GetExtension(item.File).ToLowerInvariant() switch
         {
             ".png" => "image/png",
             ".webp" => "image/webp",
@@ -63,21 +63,21 @@ public sealed class SocialImportController(MediaDbContext db, GalleryStore store
         var (album, error, creating) = await ResolveAlbumAsync(albumId, title, item);
         if (album is null) return Notice(error!);
 
-        var inbox = InboxFile(item);
-        if (!System.IO.File.Exists(inbox))
+        var bytes = await importer.ReadInboxAsync(item.File, HttpContext.RequestAborted);
+        if (bytes is null)
             return Notice("That photo's downloaded file is missing. Reject it, then use Check for new photos now.");
 
-        var stored = Attach(item, album, caption);
+        var stored = await AttachAsync(item, album, caption, bytes, HttpContext.RequestAborted);
         try
         {
             await db.SaveChangesAsync();
         }
         catch
         {
-            TryDelete(stored);
+            await store.DeletePhotoAsync(stored);
             throw;
         }
-        TryDelete(inbox);
+        await importer.DeleteInboxAsync(item.File);
         TempData["Notice"] = creating
             ? $"Photo approved into the new album \"{album.Title}\". The album is private until you publish it."
             : $"Photo approved into \"{album.Title}\".";
@@ -97,17 +97,17 @@ public sealed class SocialImportController(MediaDbContext db, GalleryStore store
         var (album, error, creating) = await ResolveAlbumAsync(albumId, title, pending[0]);
         if (album is null) return Notice(error!);
 
-        var stored = new List<string>();
-        var inboxes = new List<string>();
+        var stored = new List<GalleryPhoto>();
+        var reviewed = new List<string>();
         var skipped = 0;
         foreach (var item in pending)
         {
             // The album can fill up while it is being filled, and a missing file is skipped rather than fatal.
             if (album.Photos.Count >= GalleryController.MaxPhotosPerAlbum) { skipped++; continue; }
-            var inbox = InboxFile(item);
-            if (!System.IO.File.Exists(inbox)) { skipped++; continue; }
-            stored.Add(Attach(item, album, null));
-            inboxes.Add(inbox);
+            var bytes = await importer.ReadInboxAsync(item.File, HttpContext.RequestAborted);
+            if (bytes is null) { skipped++; continue; }
+            stored.Add(await AttachAsync(item, album, null, bytes, HttpContext.RequestAborted));
+            reviewed.Add(item.File);
         }
 
         if (stored.Count == 0)
@@ -119,10 +119,10 @@ public sealed class SocialImportController(MediaDbContext db, GalleryStore store
         }
         catch
         {
-            stored.ForEach(TryDelete);
+            foreach (var photo in stored) await store.DeletePhotoAsync(photo);
             throw;
         }
-        inboxes.ForEach(TryDelete);
+        foreach (var file in reviewed) await importer.DeleteInboxAsync(file);
         TempData["Notice"] = $"Approved {stored.Count} photo(s)"
             + (skipped > 0 ? $"; {skipped} could not be added (missing file or the album is full)." : ".")
             + (creating ? " The new album is private until you publish it." : "");
@@ -138,7 +138,7 @@ public sealed class SocialImportController(MediaDbContext db, GalleryStore store
         item.Status = SocialImportStatus.Rejected;
         item.ReviewedUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
-        TryDelete(InboxFile(item));
+        await importer.DeleteInboxAsync(item.File);
         return Notice("Photo rejected. The post will not be collected again.");
     }
 
@@ -149,8 +149,6 @@ public sealed class SocialImportController(MediaDbContext db, GalleryStore store
     }
 
     private IActionResult AlreadyReviewed() => Notice("That photo has already been reviewed.");
-
-    private string InboxFile(SocialImportPhoto item) => Path.Combine(importer.InboxPath, Path.GetFileName(item.File));
 
     /// <summary>The chosen album, or a new one; a null album carries the message to show the admin.</summary>
     private async Task<(GalleryAlbum? Album, string? Error, bool Created)> ResolveAlbumAsync(string? albumId, string? title, SocialImportPhoto sample)
@@ -182,13 +180,10 @@ public sealed class SocialImportController(MediaDbContext db, GalleryStore store
         return (album, null, true);
     }
 
-    /// <summary>Copies the reviewed file into the gallery and adds its gallery photo; returns the new path.</summary>
-    private string Attach(SocialImportPhoto item, GalleryAlbum album, string? caption)
+    /// <summary>Stores the reviewed photo in the gallery and adds its gallery row.</summary>
+    private async Task<GalleryPhoto> AttachAsync(SocialImportPhoto item, GalleryAlbum album, string? caption, byte[] bytes, CancellationToken token)
     {
-        Directory.CreateDirectory(store.DirectoryPath);
         var name = Guid.NewGuid().ToString("N") + Path.GetExtension(item.File);
-        var target = Path.Combine(store.DirectoryPath, name);
-        System.IO.File.Copy(InboxFile(item), target);
 
         var text = (string.IsNullOrWhiteSpace(caption) ? item.Caption ?? "" : caption).Trim();
         if (text.Length > 300) text = text[..300];
@@ -207,18 +202,7 @@ public sealed class SocialImportController(MediaDbContext db, GalleryStore store
         item.ReviewedUtc = DateTime.UtcNow;
         item.AlbumId = album.Id;
         item.PhotoId = photo.Id;
-        return target;
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            // A locked file stays behind; the database row is already saved either way.
-        }
+        await store.SavePhotoAsync(photo, bytes, token);
+        return photo;
     }
 }

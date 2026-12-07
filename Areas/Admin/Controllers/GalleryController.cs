@@ -148,7 +148,6 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store, Ima
         if (!newAlbum && !string.IsNullOrWhiteSpace(description)) album.Description = description;
         var firstSortOrder = album.Photos.Count == 0 ? 0 : album.Photos.Max(photo => photo.SortOrder) + 1;
         var addedPhotos = new List<GalleryPhoto>();
-        Directory.CreateDirectory(store.DirectoryPath);
         try
         {
             for (var i = 0; i < prepared.Count; i++)
@@ -156,7 +155,7 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store, Ima
                 var item = prepared[i];
                 var photo = new GalleryPhoto { AlbumId = album.Id, File = Guid.NewGuid().ToString("N") + item.Extension, Caption = "", AltText = "", SortOrder = firstSortOrder + i };
                 addedPhotos.Add(photo);
-                await System.IO.File.WriteAllBytesAsync(store.PhotoPath(photo), item.Bytes);
+                await store.SavePhotoAsync(photo, item.Bytes, HttpContext.RequestAborted);
             }
             album.Photos.AddRange(addedPhotos);
             if (string.IsNullOrWhiteSpace(album.CoverPhotoId)) album.CoverPhotoId = addedPhotos[0].Id;
@@ -165,7 +164,7 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store, Ima
         }
         catch
         {
-            foreach (var photo in addedPhotos) if (System.IO.File.Exists(store.PhotoPath(photo))) System.IO.File.Delete(store.PhotoPath(photo));
+            foreach (var photo in addedPhotos) await store.DeletePhotoAsync(photo);
             throw;
         }
         return (album.Id, null, addedPhotos.Count, newAlbum);
@@ -178,17 +177,16 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store, Ima
     [HttpPost]
     public async Task<IActionResult> RecoverFromDisk()
     {
-        Directory.CreateDirectory(store.DirectoryPath);
         var referenced = (await db.GalleryPhotos.AsNoTracking().Where(p => !p.Seed).Select(p => p.File).ToListAsync())
             .Select(name => Path.GetFileName(name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var files = Directory.EnumerateFiles(store.DirectoryPath)
+        var files = (await store.StoredPhotoFilesAsync(HttpContext.RequestAborted))
             .Where(file => Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png")
-            .Where(file => !referenced.Contains(Path.GetFileName(file)))
-            .OrderBy(System.IO.File.GetLastWriteTimeUtc)
+            .Where(file => !referenced.Contains(file))
             .Take(100)
             .ToList();
         var stored = await db.GalleryPhotos.AsNoTracking().Where(p => !p.Seed).ToListAsync();
-        var missing = stored.Count(photo => !System.IO.File.Exists(store.PhotoPath(photo)));
+        var missing = 0;
+        foreach (var storedPhoto in stored) if (!await store.PhotoExistsAsync(storedPhoto, HttpContext.RequestAborted)) missing++;
         if (files.Count == 0)
         {
             TempData["Notice"] = missing == 0
@@ -225,17 +223,16 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store, Ima
         long saved = 0;
         foreach (var photo in photos)
         {
-            var current = store.PhotoPath(photo);
-            if (!System.IO.File.Exists(current) || Path.GetExtension(current).Equals(".webp", StringComparison.OrdinalIgnoreCase)) continue;
-            byte[] original;
-            try { original = await System.IO.File.ReadAllBytesAsync(current); } catch (IOException) { continue; }
+            if (Path.GetExtension(photo.File).Equals(".webp", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!await store.PhotoExistsAsync(photo, HttpContext.RequestAborted)) continue;
+            var original = await store.ReadPhotoAsync(photo, HttpContext.RequestAborted);
+            if (original is null) continue;
             var webp = images.ToWebp(new MemoryStream(original), 1920);
             if (webp is null || webp.Length >= original.Length) continue;
-            var newName = Path.GetFileNameWithoutExtension(photo.File) + ".webp";
-            var target = Path.Combine(store.DirectoryPath, newName);
-            await System.IO.File.WriteAllBytesAsync(target, webp);
-            photo.File = newName;
-            if (!string.Equals(current, target, StringComparison.OrdinalIgnoreCase)) System.IO.File.Delete(current);
+            var previous = new GalleryPhoto { File = photo.File, AlbumId = photo.AlbumId };
+            photo.File = Path.GetFileNameWithoutExtension(photo.File) + ".webp";
+            await store.SavePhotoAsync(photo, webp, HttpContext.RequestAborted);
+            await store.DeletePhotoAsync(previous, HttpContext.RequestAborted);
             saved += original.Length - webp.Length;
             optimised++;
         }
@@ -262,10 +259,9 @@ public sealed class GalleryController(MediaDbContext db, GalleryStore store, Ima
     {
         var photo = await db.GalleryPhotos.FindAsync(id);
         if (photo is null) return NotFound();
-        var path = store.PhotoPath(photo);
         db.GalleryPhotos.Remove(photo);
         await db.SaveChangesAsync();
-        if (!photo.Seed && System.IO.File.Exists(path)) System.IO.File.Delete(path);
+        await store.DeletePhotoAsync(photo);
         TempData["Notice"] = "Photo removed.";
         return RedirectToAction(nameof(Index));
     }

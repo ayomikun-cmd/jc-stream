@@ -88,7 +88,7 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
         var posterProblem = metadata.PosterError;
         if (metadata.Poster is { Length: > 0 })
         {
-            try { poster = posters.Save(metadata.Poster, metadata.PosterContentType, metadata.Title ?? item.Title); }
+            try { poster = await posters.SaveAsync(metadata.Poster, metadata.PosterContentType, metadata.Title ?? item.Title, HttpContext.RequestAborted); }
             // A host that makes wwwroot read-only must not stop the replay from being attached.
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -128,8 +128,8 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException)
         {
-            if (poster is not null) posters.Delete(poster);
-            if (savedAudio is not null) recordings.Delete(savedAudio);
+            if (poster is not null) await posters.DeleteAsync(poster);
+            if (savedAudio is not null) await recordings.DeleteAsync(savedAudio);
             TempData["Notice"] = "Could not save the replay. Reload the page and try again.";
             return RedirectToAction(nameof(Index));
         }
@@ -137,12 +137,12 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
         // Only remove the old picture once the service no longer points at it, and never one another service uses.
         if (poster is not null && !string.IsNullOrWhiteSpace(previousPoster) && previousPoster != poster
             && !await db.Services.AsNoTracking().AnyAsync(x => x.ThumbnailUrl == previousPoster))
-            posters.Delete(previousPoster);
+            await posters.DeleteAsync(previousPoster);
         // Same for the previous MP3, which Delete ignores when it was an external link.
         if ((savedAudio is not null || !string.IsNullOrEmpty(audioUrl)) && recordings.IsManaged(previousAudio)
             && previousAudio != item.AudioRecordingUrl
             && !await db.Services.AsNoTracking().AnyAsync(x => x.AudioRecordingUrl == previousAudio))
-            recordings.Delete(previousAudio);
+            await recordings.DeleteAsync(previousAudio);
 
         // Publishing a replay is the moment a visitor can watch it, so opted-in browsers get one alert that
         // opens this message. Only a genuinely new message is announced: a draft, a replay the service already

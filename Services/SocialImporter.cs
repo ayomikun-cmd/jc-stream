@@ -28,7 +28,7 @@ public sealed class SocialImporter(
     IHttpClientFactory httpFactory,
     IServiceScopeFactory scopes,
     IOptions<SocialImportOptions> settings,
-    IWebHostEnvironment environment,
+    IMediaStorage storage,
     ImageOptimizer images,
     ILogger<SocialImporter> logger)
 {
@@ -40,7 +40,26 @@ public sealed class SocialImporter(
     private readonly SemaphoreSlim gate = new(1, 1);
     private SocialImportOptions Options => settings.Value;
 
-    public string InboxPath => Path.Combine(environment.ContentRootPath, "App_Data", "SocialInbox");
+    /// <summary>Photos collected for review live in the media store, so a sleeping container does not lose them.</summary>
+    public Task<Stream?> OpenInboxAsync(string file, CancellationToken token = default) =>
+        string.IsNullOrWhiteSpace(file) ? Task.FromResult<Stream?>(null)
+            : storage.OpenAsync(MediaKeys.Inbox + Path.GetFileName(file), token);
+
+    /// <summary>The waiting photo's bytes, or null when the stored file is gone.</summary>
+    public async Task<byte[]?> ReadInboxAsync(string file, CancellationToken token = default)
+    {
+        var stream = await OpenInboxAsync(file, token);
+        if (stream is null) return null;
+        await using (stream)
+        {
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, token);
+            return buffer.ToArray();
+        }
+    }
+
+    public Task DeleteInboxAsync(string file) =>
+        string.IsNullOrWhiteSpace(file) ? Task.CompletedTask : storage.DeleteAsync(MediaKeys.Inbox + Path.GetFileName(file));
     public SocialImportRun? LastRun { get; private set; }
     public TimeSpan PollInterval => TimeSpan.FromMinutes(Math.Clamp(Options.PollMinutes, 5, 1440));
 
@@ -113,7 +132,6 @@ public sealed class SocialImporter(
             .Select(x => (x.Source, x.ExternalId))
             .ToHashSet();
 
-        Directory.CreateDirectory(InboxPath);
         var downloaded = new List<string>();
         int added = 0, known = 0, failed = 0;
         foreach (var candidate in candidates)
@@ -146,7 +164,7 @@ public sealed class SocialImporter(
             catch
             {
                 // The rows were refused, so the downloads must not be left behind in the inbox.
-                foreach (var file in downloaded) TryDelete(Path.Combine(InboxPath, file));
+                foreach (var file in downloaded) await storage.DeleteAsync(MediaKeys.Inbox + file);
                 throw;
             }
         }
@@ -293,7 +311,7 @@ public sealed class SocialImporter(
         try
         {
             // Without the native library the original is kept as it arrived, still a usable gallery photo.
-            await File.WriteAllBytesAsync(Path.Combine(InboxPath, name), webp ?? buffer.ToArray(), cancellationToken);
+            await storage.PutAsync(MediaKeys.Inbox + name, webp ?? buffer.ToArray(), MediaKeys.ContentType(name), cancellationToken);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -365,12 +383,6 @@ public sealed class SocialImporter(
         if (string.IsNullOrWhiteSpace(value)) return null;
         value = value.Trim();
         return value.Length <= max ? value : value[..max];
-    }
-
-    private static void TryDelete(string path)
-    {
-        try { if (File.Exists(path)) File.Delete(path); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 
     private sealed record Candidate(string Source, string ExternalId, string? Caption, string? Permalink, DateTime PostedUtc, string ImageUrl);
