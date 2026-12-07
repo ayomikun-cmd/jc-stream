@@ -54,14 +54,20 @@ Check("upload declares the content type twice (header and x-content-type)",
 Check("upload carries the file bytes", put?.BodyBytes == bytes.Length, "got " + put?.BodyBytes + " bytes");
 Check("upload is path-qualified, never a bare file name", api.Files.ContainsKey("gallery/photo-1.webp"));
 
-// A hostile key must not escape its folder.
-await store.PutAsync("gallery/../../etc/passwd", Encoding.UTF8.GetBytes("x"), "image/jpeg");
-var hostile = api.LastCall(HttpMethod.Put);
-Check("a traversal key is flattened into its folder", hostile?.Url == "https://blob.vercel-storage.com/gallery/passwd", "got: " + hostile?.Url);
+// A hostile key must not reach the store at all.
+var requestsBeforeBadKeys = api.Calls.Count;
+var traversalRefused = false;
+try { await store.PutAsync("gallery/../../etc/passwd", bytes, "image/jpeg"); }
+catch (ArgumentException) { traversalRefused = true; }
+Check("a traversal key is refused before any request", traversalRefused && api.Calls.Count == requestsBeforeBadKeys);
+var subpathRefused = false;
+try { await store.PutAsync("gallery/sub/photo.webp", bytes, "image/webp"); }
+catch (ArgumentException) { subpathRefused = true; }
+Check("a key naming a sub-path is refused", subpathRefused && api.Calls.Count == requestsBeforeBadKeys);
 var unknownFolder = false;
 try { await store.PutAsync("secrets/key.png", bytes, "image/png"); }
 catch (ArgumentException) { unknownFolder = true; }
-Check("a key outside the media folders is refused before any request", unknownFolder);
+Check("a key outside the media folders is refused before any request", unknownFolder && api.Calls.Count == requestsBeforeBadKeys);
 
 // ---------------------------------------------------------------- streamed upload (a sermon MP3)
 var sermon = new byte[3 * 1024 * 1024];
@@ -101,7 +107,7 @@ await store.PutAsync("gallery/photo-2.webp", bytes, "image/webp");
 await store.PutAsync("gallery/photo-3.webp", bytes, "image/webp");
 var listed = await store.ListAsync("gallery/");
 var listCall = api.LastCall(HttpMethod.Get);
-Check("listing returns flat file names", listed.SequenceEqual(new[] { "passwd", "photo-1.webp", "photo-2.webp", "photo-3.webp" }),
+Check("listing returns flat file names", listed.SequenceEqual(new[] { "photo-1.webp", "photo-2.webp", "photo-3.webp" }),
     "got: " + string.Join(",", listed));
 Check("listing asks for the prefix and a page limit",
     listCall?.Url.Contains("prefix=gallery%2F", StringComparison.Ordinal) == true &&
@@ -116,7 +122,10 @@ Check("the second page is requested with the cursor", cursorCall is not null, "n
 api.PageLimitOverride = 0;
 
 // ---------------------------------------------------------------- delete
+api.Calls.Clear();
 await store.DeleteAsync("gallery/photo-1.webp");
+Check("delete costs one request, not a lookup plus a delete", api.Calls.Count == 1,
+    "got " + api.Calls.Count + ": " + string.Join(", ", api.Calls.Select(call => call.Method + " " + call.Url)));
 var deleteCall = api.Calls.LastOrDefault(call => call.Method == "POST");
 Check("delete posts to /delete", deleteCall?.Url == "https://blob.vercel-storage.com/delete", "got: " + deleteCall?.Url);
 Check("delete names the public url, which is what the API deletes by",

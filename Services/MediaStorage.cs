@@ -32,20 +32,30 @@ public static class MediaKeys
     public const string Posters = "messages/";
     public const string Inbox = "inbox/";
 
-    /// <summary>Only a flat, generated file name is accepted; a key can never escape its folder.</summary>
+    /// <summary>
+    /// A key is one of the known folders plus a single flat file name this site generated. Anything else is
+    /// refused rather than repaired, so a key cannot name a sub-path, a parent directory or another folder.
+    /// </summary>
     public static string Normalize(string key)
     {
-        var name = Path.GetFileName(key);
-        if (string.IsNullOrWhiteSpace(name) || name.Contains("..", StringComparison.Ordinal) || name != name.Trim())
+        if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("Invalid media key.", nameof(key));
+        var prefix = FolderOf(key);
+        var name = key[prefix.Length..];
+        if (name.Length == 0
+            || name.Contains('/', StringComparison.Ordinal)
+            || name.Contains('\\', StringComparison.Ordinal)
+            || name.Contains("..", StringComparison.Ordinal)
+            || name != name.Trim())
             throw new ArgumentException("Invalid media key.", nameof(key));
-        var folder = key[..(key.Length - key.TrimStart('/').Length)];
-        var prefix = key.StartsWith(Gallery, StringComparison.Ordinal) ? Gallery
-            : key.StartsWith(Recordings, StringComparison.Ordinal) ? Recordings
-            : key.StartsWith(Posters, StringComparison.Ordinal) ? Posters
-            : key.StartsWith(Inbox, StringComparison.Ordinal) ? Inbox
-            : throw new ArgumentException("Unknown media folder.", nameof(key));
         return prefix + name;
     }
+
+    private static string FolderOf(string key) =>
+        key.StartsWith(Gallery, StringComparison.Ordinal) ? Gallery
+        : key.StartsWith(Recordings, StringComparison.Ordinal) ? Recordings
+        : key.StartsWith(Posters, StringComparison.Ordinal) ? Posters
+        : key.StartsWith(Inbox, StringComparison.Ordinal) ? Inbox
+        : throw new ArgumentException("Unknown media folder.", nameof(key));
 
     public static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch
     {
@@ -229,10 +239,16 @@ public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration
         }
     }
 
+    /// <summary>
+    /// The url for a pathname. A public store derives it from the key, so reading, checking and deleting each
+    /// cost one request; only a store without a public base has to look the url up in the list endpoint.
+    /// </summary>
+    private async Task<string?> BlobUrlAsync(string pathname, CancellationToken token) =>
+        publicBase is not null ? UrlFor(pathname) : await FindUrlAsync(pathname, token);
+
     public async Task<Stream?> OpenAsync(string key, CancellationToken token = default)
     {
-        var pathname = MediaKeys.Normalize(key);
-        var url = publicBase is not null ? UrlFor(pathname) : await FindUrlAsync(pathname, token);
+        var url = await BlobUrlAsync(MediaKeys.Normalize(key), token);
         if (url is null) return null;
         using var client = factory.CreateClient(ClientName);
         var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
@@ -266,7 +282,7 @@ public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration
     {
         if (!CanWrite) return; // nothing can be deleted without a token; deleting nothing is the safe answer
         var pathname = MediaKeys.Normalize(key);
-        var url = await FindUrlAsync(pathname, token);
+        var url = await BlobUrlAsync(pathname, token);
         if (url is null) return;
         using var response = await Client().PostAsJsonAsync("/delete", new { urls = new[] { url } }, token);
         if (!response.IsSuccessStatusCode)
