@@ -1,7 +1,7 @@
 # Pushes the media already on this machine (App_Data/Gallery, App_Data/recordings, wwwroot/images/messages)
 # into the project's Vercel Blob store, using the same keys the site reads ("gallery/", "recordings/", "messages/").
 # Needs BLOB_READ_WRITE_TOKEN in the environment or in .env.local:
-#   Vercel → Storage → jc-stream-files → Quickstart shows the token; add it as a project environment variable.
+#   Vercel > Storage > jc-stream-files > Quickstart shows the token; add it as a project environment variable.
 param([string]$Configuration = 'Release')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -14,7 +14,7 @@ if ([string]::IsNullOrWhiteSpace($env:BLOB_READ_WRITE_TOKEN)) {
     }
 }
 if ([string]::IsNullOrWhiteSpace($env:BLOB_READ_WRITE_TOKEN)) {
-    throw 'Set BLOB_READ_WRITE_TOKEN first (Vercel → Storage → jc-stream-files → Quickstart). Nothing is uploaded without it.'
+    throw 'Set BLOB_READ_WRITE_TOKEN first (Vercel > Storage > jc-stream-files > Quickstart). Nothing is uploaded without it.'
 }
 
 $dll = Join-Path $PSScriptRoot "bin/$Configuration/net10.0/CovenantMedia.dll"
