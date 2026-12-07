@@ -104,6 +104,19 @@ if (args.Contains("--upload-media"))
  Console.WriteLine($"Uploaded {uploaded} file(s) from {sourceFolder} to {prefix} ({(media.IsRemote ? "Vercel Blob" : "this machine's disk")}).");
  return;
 }
+// Restores the categories the first import skipped (events, giving accounts, ministries, pastor profiles) from
+// a backup that has already had its services and gallery restored.
+if (args.Contains("--import-extras"))
+{
+ var position = Array.IndexOf(args, "--import-extras");
+ if (position + 1 >= args.Length) throw new ArgumentException("A private backup file path is required.");
+ using var scope = app.Services.CreateScope();
+ var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+ var report = await ContentBackup.ImportExtrasAsync(db, args[position + 1]);
+ Console.WriteLine($"Events: {report.Events}, giving accounts: {report.GivingAccounts}, ministries: {report.Ministries}, pastor profiles: {report.Pastors}.");
+ foreach (var note in report.Notes) Console.WriteLine("  " + note);
+ return;
+}
 // Adds a service and its replay link from the command line, for a Sunday the media team has not entered yet.
 if (args.Contains("--add-service"))
 {

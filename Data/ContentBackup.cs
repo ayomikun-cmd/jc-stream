@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using CovenantMedia.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,7 +29,11 @@ public static class ContentBackup
   List<WeeklyBulletin>? Bulletins = null,
   List<BulletinSubscriber>? Subscribers = null,
   List<MonthlyTheme>? MonthlyThemes = null,
-  List<SiteSetting>? Settings = null);
+  List<SiteSetting>? Settings = null)
+ {
+  /// <summary>Row-by-row remarks from a restore, such as a skipped duplicate; never written to the file.</summary>
+  [JsonIgnore] public List<string> ExtraNotes { get; } = [];
+ }
 
  public static async Task<Snapshot> ReadAsync(MediaDbContext db)
  {
@@ -113,7 +118,123 @@ public static class ContentBackup
    foreach (var message in messages) db.PastoralMessages.Add(message);
    await db.SaveChangesAsync();
   }
+  // Events, giving accounts, ministries and pastor profiles restore the same way whether this is a full
+  // restore or the one-off --import-extras run, so a backup never silently loses a category.
+  await RestoreExtrasAsync(db, data, data.ExtraNotes);
   await transaction.CommitAsync();
+ }
+
+ /// <summary>What --import-extras did, so the caller can say exactly which categories came across.</summary>
+ public sealed record ExtraImport(int Events, int GivingAccounts, int Ministries, int Pastors, IReadOnlyList<string> Notes);
+
+ /// <summary>
+ /// Restores the categories the original import skipped. It merges instead of skipping a whole table: the
+ /// Postgres schema seeds one giving account, one ministry and one pastor, and the live site's rows are those
+ /// same entries, so a match on the natural key updates the seed rather than duplicating it.
+ /// </summary>
+ public static async Task<ExtraImport> ImportExtrasAsync(MediaDbContext db, string path)
+ {
+  await using var file = File.OpenRead(path);
+  var data = await JsonSerializer.DeserializeAsync<Snapshot>(file) ?? throw new InvalidDataException("Empty backup.");
+  if(data.Version is not (1 or 2)) throw new InvalidDataException("Unsupported backup version.");
+  NormalizeUtcDates(data);
+  data.ExtraNotes.Clear();
+  await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+  var counts = await RestoreExtrasAsync(db, data, data.ExtraNotes);
+  await transaction.CommitAsync();
+  return new ExtraImport(counts.Events, counts.GivingAccounts, counts.Ministries, counts.Pastors, data.ExtraNotes.ToList());
+ }
+
+ private static async Task<(int Events, int GivingAccounts, int Ministries, int Pastors)> RestoreExtrasAsync(
+  MediaDbContext db, Snapshot data, List<string> notes)
+ {
+  var events = 0;
+  foreach (var item in data.Events ?? [])
+  {
+   if (!Valid(item, "event", notes)) continue;
+   item.Id = 0;
+   if (await db.EventAnnouncements.AnyAsync(x => x.Title == item.Title && x.StartsAtUtc == item.StartsAtUtc))
+   {
+    notes.Add($"Event already present: {item.Title}.");
+    continue;
+   }
+   db.EventAnnouncements.Add(item);
+   events++;
+  }
+
+  var giving = 0;
+  foreach (var item in data.GivingAccounts ?? [])
+  {
+   if (!Valid(item, "giving account", notes)) continue;
+   // The account number is what the church actually recognises the account by.
+   var existing = await db.GivingAccounts.FirstOrDefaultAsync(x => x.AccountNumber == item.AccountNumber);
+   if (existing is null)
+   {
+    item.Id = 0;
+    db.GivingAccounts.Add(item);
+   }
+   else
+   {
+    existing.AccountName = item.AccountName;
+    existing.BankName = item.BankName;
+    existing.PaymentUrl = item.PaymentUrl;
+    existing.IsActive = item.IsActive;
+    existing.DisplayOrder = item.DisplayOrder;
+   }
+   giving++;
+  }
+
+  var ministries = 0;
+  foreach (var item in data.Ministries ?? [])
+  {
+   if (!Valid(item, "ministry", notes)) continue;
+   var existing = await db.MinistryGroups.FirstOrDefaultAsync(x => x.Name == item.Name);
+   if (existing is null)
+   {
+    item.Id = 0;
+    db.MinistryGroups.Add(item);
+   }
+   else
+   {
+    existing.Description = item.Description;
+    existing.MeetingInfo = item.MeetingInfo;
+    existing.MoreInfoUrl = item.MoreInfoUrl;
+    existing.DisplayOrder = item.DisplayOrder;
+    existing.IsPublished = item.IsPublished;
+   }
+   ministries++;
+  }
+
+  var pastors = 0;
+  foreach (var item in data.Pastors ?? [])
+  {
+   if (!Valid(item, "pastor profile", notes)) continue;
+   var existing = await db.PastorProfiles.FirstOrDefaultAsync(x => x.Name == item.Name);
+   if (existing is null)
+   {
+    item.Id = 0;
+    db.PastorProfiles.Add(item);
+   }
+   else
+   {
+    existing.Role = item.Role;
+    existing.Biography = item.Biography;
+    existing.PhotoUrl = item.PhotoUrl;
+   }
+   pastors++;
+  }
+
+  await db.SaveChangesAsync();
+  return (events, giving, ministries, pastors);
+ }
+
+ /// <summary>One unusable row is reported and skipped; it must not cost the other categories their restore.</summary>
+ private static bool Valid(object entity, string what, List<string> notes)
+ {
+  var results = new List<ValidationResult>();
+  if (Validator.TryValidateObject(entity, new ValidationContext(entity), results, true)) return true;
+  notes.Add($"Skipped an invalid {what}: {string.Join(" ", results.Select(r => r.ErrorMessage))}");
+  return false;
  }
 
  /// <summary>
