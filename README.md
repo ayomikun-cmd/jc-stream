@@ -1,18 +1,18 @@
 # JC Stream — RCCG Jesus Covenant Media
 
-ASP.NET Core MVC (.NET 10), Entity Framework Core 10 and SQL Server. A first working media library with a responsive public website and a protected admin area.
+ASP.NET Core MVC (.NET 10), Entity Framework Core 10 and Postgres (Neon in production). A first working media library with a responsive public website and a protected admin area.
 
 ## Run locally (PowerShell)
 
-Install the .NET 10 SDK and SQL Server 2022/2025 Express LocalDB (Windows), or use another SQL Server instance.
+Install the .NET 10 SDK and a Postgres database (the site runs on Neon; any Postgres 15+ works).
 Open a terminal in this directory:
 
 ```powershell
 dotnet restore
 dotnet tool restore
-# Default connection uses (localdb)\MSSQLLocalDB.
-# If needed, override it for your server:
-$env:ConnectionStrings__MediaDatabase = 'Server=(localdb)\MSSQLLocalDB;Database=CovenantMedia;Trusted_Connection=True;TrustServerCertificate=True'
+# The database URL comes from Neon (Project → Connection string). A .env.local written by
+# `vercel env pull` works too, and Start-JCStream.ps1 reads it as well.
+$env:DATABASE_URL = 'postgresql://user:password@host/dbname?sslmode=require'
 # Choose your own strong password. It is deliberately not stored in the project.
 $env:Admin__Password = Read-Host 'Admin password' -MaskInput
 dotnet run -- --migrate --seed-demo
@@ -23,10 +23,10 @@ Open http://localhost:5041. Admin: /Admin/Services; username: **media-admin**.
 The password must be configured or all logins fail closed. Environment variables last only for the current terminal.
 The seed flag adds three unpublished sample services when the database has no services; omit it for an empty church library. Sample services have no playable media.
 
-On the creation machine, a dedicated LocalDB instance named **CovenantMediaDev** was used for testing because its default LocalDB instance failed to start. Use that instance name in the connection string to revisit the tested database. The app itself retains the portable MSSQLLocalDB default.
+`ConnectionStrings__MediaDatabase` is still honoured, but only when it holds a Postgres string (`postgres://…`, `postgresql://…` or `Host=…`); anything else is ignored and the app falls back to `DATABASE_URL`.
 
 For HTTPS development: `dotnet dev-certs https --trust`, then `dotnet run --launch-profile https`.
-Do not deploy with development settings. Set a real SQL Server connection string using secret configuration, HTTPS and the correct AllowedHosts value.
+Do not deploy with development settings. In production the database URL is a Neon secret, uploaded files go to Vercel Blob when `BLOB_READ_WRITE_TOKEN` is configured (otherwise they land on the container's disk and are lost when it scales to zero), and `/health` reports which database and storage backend are in use.
 
 ## What works
 
@@ -45,17 +45,17 @@ Do not deploy with development settings. Set a real SQL Server connection string
 | Controllers/ | Public page requests and queries |
 | Models/Service.cs | Service, Speaker, Series and HTTPS URL validation |
 | Data/ | EF database context and optional sample data |
-| Migrations/ | Generated SQL Server schema migration and model snapshot |
+| Migrations/ | Postgres migrations and the model snapshot |
 | Views/ | Razor public pages, shared layout and message cards |
 | Areas/Admin/ | Protected controllers and admin Razor views |
 | wwwroot/ | Local CSS, media-player behaviour and static assets |
 | Program.cs | Dependency injection, authentication, routing and explicit database setup |
-| appsettings.json | Non-secret defaults and database connection |
+| appsettings.json | Non-secret defaults; the database URL comes from the environment |
 | scripts/SmokeTest.ps1 | HTTP integration test against a running app |
 
 ## Database design
 
-**Services**: Id, Title, Description, Scripture, StartsAtUtc, optional SpeakerId and SeriesId; IsPublished, IsLive; four independent HTTPS URLs for live video/audio and recorded video/audio; SQL Server RowVersion for concurrency.
+**Services**: Id, Title, Description, Scripture, StartsAtUtc, optional SpeakerId and SeriesId; IsPublished, IsLive; four independent HTTPS URLs for live video/audio and recorded video/audio; a RowVersion concurrency token.
 
 **Speakers**: Id, Name, Biography. One speaker may have many services.
 
@@ -71,7 +71,7 @@ dotnet ef database update
 dotnet ef migrations script --idempotent -o deployment.sql
 ```
 
-Review migration SQL before applying it to production. The current compatibility setting is 120 to accommodate the existing SQL Server 2014 test instance; prefer a supported modern SQL Server version for deployment.
+Review migration SQL before applying it to production. The schema targets Postgres; the retired SQL Server migrations are kept in `sqlserver-legacy-migrations/` for reference and are excluded from the build.
 Reference: https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/
 
 ## Media workflow and next steps
@@ -114,9 +114,9 @@ Start locally from this folder with:
 ./Start-JCStream.ps1
 ```
 
-The start script uses the existing CovenantMediaDev LocalDB on this machine, asks you to choose the session's admin password, applies migrations, and runs at http://localhost:5041. If another preview is already running, use ./Start-JCStream.ps1 -Port 5042. It requires .NET 10 and SQL Server and does not bundle the database files.
+The start script connects to the Postgres database in `DATABASE_URL` (or in `.env.local`), asks you to choose the session's admin password, applies migrations, and runs at http://localhost:5041. If another preview is already running, use ./Start-JCStream.ps1 -Port 5042. It requires .NET 10 and a reachable Postgres database, and it does not bundle any database files.
 
-For another machine/server pass -ConnectionString with that server's connection string. Default appsettings.json still uses MSSQLLocalDB for conventional setup.
+To point it at a different database, pass -DatabaseUrl with that Postgres URL. There is no SQL Server path any more: the app only speaks Postgres.
 
 See OBS-SETUP.md for the complete broadcast walkthrough, and CONTENT-SOURCES.md for the source of every church detail/image. Media team → Connect OBS provides the same essential steps inside the app. Service schedules, street address and pastor names have not been invented.
 
