@@ -29,7 +29,9 @@ public class GalleryController(MediaDbContext db, GalleryStore store) : Controll
   Slug = ChurchAlbumSlug,
   Description = "A look around RCCG Jesus Covenant, The Hall of Miracles, in Bodija, Ibadan—from the entrance and church signage to the building and grounds.",
   CoverPhotoId = "church-building",
-  Date = new DateTime(2026, 10, 12),
+  // Stored as UTC like every other album date (local 12 October 2026, 1 hour behind UTC); Postgres rejects
+  // a timestamp that does not state its zone.
+  Date = new DateTime(2026, 10, 11, 23, 0, 0, DateTimeKind.Utc),
   Published = true,
   Photos = ChurchPhotos.Select((photo, index) => new GalleryPhoto
   {
