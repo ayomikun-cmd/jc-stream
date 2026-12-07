@@ -152,8 +152,31 @@ public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration
     private const string ClientName = "vercel-blob";
     private const string ApiVersion = "11";
     private readonly string? token = configuration["BLOB_READ_WRITE_TOKEN"];
+    // Public stores serve a file straight from its key, so reading needs no credential at all. The base URL is
+    // configured, or derived from the store id Vercel injects (store_XELFR… → xelfr….public.blob…).
+    private readonly string? publicBase = ResolvePublicBase(configuration);
 
     public bool IsRemote => true;
+
+    /// <summary>Writes and listings need a token; reads only need the public base URL.</summary>
+    public bool CanWrite => !string.IsNullOrWhiteSpace(token);
+
+    private static string? ResolvePublicBase(IConfiguration configuration)
+    {
+        var configured = configuration["BLOB_PUBLIC_BASE_URL"];
+        if (!string.IsNullOrWhiteSpace(configured)) return configured.TrimEnd('/').Replace("https://", "", StringComparison.OrdinalIgnoreCase);
+        var store = configuration["BLOB_STORE_ID"];
+        if (string.IsNullOrWhiteSpace(store)) return null;
+        var id = store.StartsWith("store_", StringComparison.Ordinal) ? store["store_".Length..] : store;
+        return id.ToLowerInvariant() + ".public.blob.vercel-storage.com";
+    }
+
+    private string UrlFor(string key) => $"https://{publicBase}/{key}";
+
+    private void RequireWrite(string action)
+    {
+        if (!CanWrite) throw new IOException($"Blob storage is read-only: set BLOB_READ_WRITE_TOKEN to {action}.");
+    }
 
     private HttpClient Client()
     {
@@ -165,6 +188,7 @@ public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration
 
     public async Task PutAsync(string key, byte[] bytes, string contentType, CancellationToken token = default)
     {
+        RequireWrite("upload a file");
         var pathname = MediaKeys.Normalize(key);
         using var request = new HttpRequestMessage(HttpMethod.Put, "/" + pathname)
         {
@@ -186,6 +210,7 @@ public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration
 
     public async Task PutStreamAsync(string key, Stream content, string contentType, CancellationToken token = default)
     {
+        RequireWrite("upload a file");
         var pathname = MediaKeys.Normalize(key);
         using var request = new HttpRequestMessage(HttpMethod.Put, "/" + pathname) { Content = new StreamContent(content) };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
@@ -203,7 +228,8 @@ public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration
 
     public async Task<Stream?> OpenAsync(string key, CancellationToken token = default)
     {
-        var url = await FindUrlAsync(MediaKeys.Normalize(key), token);
+        var pathname = MediaKeys.Normalize(key);
+        var url = publicBase is not null ? UrlFor(pathname) : await FindUrlAsync(pathname, token);
         if (url is null) return null;
         using var client = factory.CreateClient(ClientName);
         var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
@@ -216,11 +242,26 @@ public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration
         return await response.Content.ReadAsStreamAsync(token);
     }
 
-    public async Task<bool> ExistsAsync(string key, CancellationToken token = default) =>
-        await FindUrlAsync(MediaKeys.Normalize(key), token) is not null;
+    public async Task<bool> ExistsAsync(string key, CancellationToken token = default)
+    {
+        var pathname = MediaKeys.Normalize(key);
+        if (publicBase is null) return await FindUrlAsync(pathname, token) is not null;
+        try
+        {
+            using var client = factory.CreateClient(ClientName);
+            using var response = await client.SendAsync(new HttpRequestMessage(HttpMethod.Head, UrlFor(pathname)), token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        {
+            logger.LogWarning("Blob check failed for {Key} ({ErrorType}).", pathname, error.GetType().Name);
+            return false;
+        }
+    }
 
     public async Task DeleteAsync(string key, CancellationToken token = default)
     {
+        if (!CanWrite) return; // nothing can be deleted without a token; deleting nothing is the safe answer
         var pathname = MediaKeys.Normalize(key);
         var url = await FindUrlAsync(pathname, token);
         if (url is null) return;
@@ -231,12 +272,34 @@ public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration
 
     public async Task<long?> LengthAsync(string key, CancellationToken token = default)
     {
-        var blob = await FindAsync(MediaKeys.Normalize(key), token);
+        var pathname = MediaKeys.Normalize(key);
+        if (publicBase is not null)
+        {
+            try
+            {
+                using var client = factory.CreateClient(ClientName);
+                using var response = await client.SendAsync(new HttpRequestMessage(HttpMethod.Head, UrlFor(pathname)), token);
+                return response.IsSuccessStatusCode ? response.Content.Headers.ContentLength : null;
+            }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            {
+                logger.LogWarning("Blob size check failed for {Key} ({ErrorType}).", pathname, error.GetType().Name);
+                return null;
+            }
+        }
+        var blob = await FindAsync(pathname, token);
         return blob?.Size;
     }
 
     public async Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken token = default)
     {
+        if (!CanWrite)
+        {
+            // Listing is an authenticated call. Without a token the store still serves files by URL, but the
+            // backup and the recover tool cannot enumerate it until BLOB_READ_WRITE_TOKEN is set.
+            logger.LogWarning("Blob listing needs BLOB_READ_WRITE_TOKEN; {Prefix} could not be listed.", prefix);
+            return [];
+        }
         var names = new List<string>();
         string? cursor = null;
         try
@@ -292,7 +355,11 @@ public static class MediaStorageRegistration
     /// </summary>
     public static IServiceCollection AddMediaStorage(this IServiceCollection services, IConfiguration configuration)
     {
-        if (!string.IsNullOrWhiteSpace(configuration["BLOB_READ_WRITE_TOKEN"]))
+        // A public store can be read with no credential at all, which is what makes the imported photos and
+        // recordings load even before a write token is added.
+        if (!string.IsNullOrWhiteSpace(configuration["BLOB_READ_WRITE_TOKEN"])
+            || !string.IsNullOrWhiteSpace(configuration["BLOB_PUBLIC_BASE_URL"])
+            || !string.IsNullOrWhiteSpace(configuration["BLOB_STORE_ID"]))
         {
             services.AddHttpClient(VercelBlobStorageClient, client =>
             {

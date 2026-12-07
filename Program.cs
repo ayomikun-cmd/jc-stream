@@ -274,6 +274,8 @@ app.MapGet("/health", async (MediaDbContext db, CovenantMedia.Infrastructure.Sch
   note = schema.Reason,
   // "disk" means uploads land on the container's own filesystem and are lost when it scales to zero.
   storage = app.Services.GetRequiredService<CovenantMedia.Services.IMediaStorage>().IsRemote ? "vercel-blob" : "disk",
+  // False means files can be read from the store but uploads still need BLOB_READ_WRITE_TOKEN.
+  storageWritable = app.Services.GetRequiredService<CovenantMedia.Services.IMediaStorage>() is not CovenantMedia.Services.VercelBlobStorage blob || blob.CanWrite,
   // "unavailable" means photos are stored in their original format; see Infrastructure/NativeSkiaLibrary.cs.
   imageLibrary = CovenantMedia.Infrastructure.NativeSkiaLibrary.UnavailableReason is null ? "ok" : "unavailable",
   imageNote = CovenantMedia.Infrastructure.NativeSkiaLibrary.UnavailableReason
