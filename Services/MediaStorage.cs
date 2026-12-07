@@ -171,6 +171,9 @@ public sealed class VercelBlobStorage(IHttpClientFactory factory, IConfiguration
         return id.ToLowerInvariant() + ".public.blob.vercel-storage.com";
     }
 
+    /// <summary>The host reads are fetched from, or null when no store is configured. Exposed for the harness.</summary>
+    public string? PublicBase => publicBase;
+
     private string UrlFor(string key) => $"https://{publicBase}/{key}";
 
     private void RequireWrite(string action)

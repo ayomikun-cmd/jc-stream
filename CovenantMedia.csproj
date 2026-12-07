@@ -11,6 +11,11 @@
          now runs on Postgres, and compiling the old designer files with it would confuse EF's model snapshot. -->
     <Compile Remove="sqlserver-legacy-migrations/**" />
     <None Remove="sqlserver-legacy-migrations/**" />
+    <!-- The blob storage harness is its own project with its own entry point; it must not be compiled into
+         the site, and it must not be published into the container image. -->
+    <Compile Remove="tests/**" />
+    <Content Remove="tests/**" />
+    <None Remove="tests/**" />
   </ItemGroup>
 
   <ItemGroup>

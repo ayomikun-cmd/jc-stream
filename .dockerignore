@@ -22,3 +22,6 @@ JC-*/
 scripts/
 tools/
 cd/
+
+# The storage harness is a local test project, not part of the site.
+tests/

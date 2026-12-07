@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Drives the real VercelBlobStorage against a stubbed Blob API, so the storage contract can be checked
+       without a token or a network. Not part of the site: the Dockerfile publishes CovenantMedia.csproj. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>BlobStorageHarness</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\CovenantMedia.csproj" />
+  </ItemGroup>
+
+</Project>
