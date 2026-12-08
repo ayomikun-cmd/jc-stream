@@ -6,7 +6,7 @@
 # gets from the platform. A BLOB_READ_WRITE_TOKEN is still honoured if one exists, but nothing requires it.
 param(
     [string]$Configuration = 'Release',
-    [string]$Project = 'jc-stream',
+    [string]$Project = 'jesuscovenant',
     # Which folders to push this run, comma separated (folders=gallery,posters). Recordings are large, so they
     # are usually sent as their own run. A plain string because -File cannot pass an array.
     [string]$Folders = 'gallery,posters,recordings',
