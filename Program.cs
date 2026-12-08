@@ -335,8 +335,24 @@ app.MapGet("/recordings/{file}", async (string file, HttpContext http, CovenantM
  http.Response.ContentType = "audio/mpeg";
  http.Response.ContentLength = slice.Length;
  if (range.IsPartial) http.Response.Headers.ContentRange = $"bytes {slice.Start}-{slice.Start + slice.Length - 1}/{slice.TotalLength}";
+ // Copy exactly the slice: a disk file stream runs to the end of the file, so copying it wholesale would write
+ // more than the Content-Length above and Kestrel would abort the response.
+ try
+ {
+  var buffer = new byte[81920];
+  var remaining = slice.Length;
+  await using (slice.Content)
+  {
+   while (remaining > 0)
+   {
+    var read = await slice.Content.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), http.RequestAborted);
+    if (read == 0) break;
+    await http.Response.Body.WriteAsync(buffer.AsMemory(0, read), http.RequestAborted);
+    remaining -= read;
+   }
+  }
+ }
  // A player that seeks away abandons the response it started; that is normal, not a failure to log.
- try { await using (slice.Content) await slice.Content.CopyToAsync(http.Response.Body, http.RequestAborted); }
  catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested) { }
  return Results.Empty;
 });
