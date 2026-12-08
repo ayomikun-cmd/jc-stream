@@ -13,7 +13,7 @@ Two ways to the same zip:
 - **From this PC, unattended:**
 
   ```powershell
-  $env:JC_SITE_URL = 'https://rccgjc-001-site1.htempurl.com'
+  $env:JC_SITE_URL = 'https://jesuscovenant.vercel.app'
   $env:JC_ADMIN_USERNAME = 'media-admin'
   $env:JC_ADMIN_PASSWORD = '<the media team password>'
   powershell -ExecutionPolicy Bypass -File .\backup.ps1

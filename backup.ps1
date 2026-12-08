@@ -11,7 +11,7 @@
     powershell -ExecutionPolicy Bypass -File .\backup.ps1 -OutDir 'C:\Users\HP\OneDrive\JC Backups'
 
   Sign-in details come from the environment (or are asked for once):
-    JC_SITE_URL         https://rccgjc-001-site1.htempurl.com
+    JC_SITE_URL         https://jesuscovenant.vercel.app
     JC_ADMIN_USERNAME   media-admin
     JC_ADMIN_PASSWORD   the media team password (never commit or paste it)
 #>

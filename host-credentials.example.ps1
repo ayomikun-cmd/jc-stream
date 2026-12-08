@@ -12,7 +12,7 @@
 $env:JC_FTP_HOST = 'ftp.example.com'
 $env:JC_FTP_USER = 'site1user'
 $env:JC_FTP_PASS = 'your-password'
-$env:JC_SITE_URL = 'https://rccgjc-001-site1.htempurl.com'
+$env:JC_SITE_URL = 'https://jesuscovenant.vercel.app'
 
 # --- optional, defaults already match this site ---
 # $env:JC_FTP_PORT      = '21'
