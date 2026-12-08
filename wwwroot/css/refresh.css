@@ -501,6 +501,16 @@ p { line-height: 1.75; }
   place-items: center;
 }
 
+/* The badge belongs in the cover's bottom-right corner. `.card-cover > span` sets position: relative for the
+   text laid over the poster, which is more specific than `.play`, so the badge kept that flow position and
+   landed on the title. This selector wins over both and pins the badge inside the cover. */
+.card-cover > span.play {
+  position: absolute;
+  right: 15px;
+  bottom: 15px;
+  z-index: 2;
+}
+
 [data-theme=dark] .tone-0 { background: linear-gradient(130deg, #10203a, #1c3757); }
 [data-theme=dark] .tone-1 { background: linear-gradient(130deg, #0d2749, #1c4a85); }
 [data-theme=dark] .tone-2 { background: linear-gradient(130deg, #113556, #1f5a8c); }
