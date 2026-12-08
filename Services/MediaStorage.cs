@@ -22,12 +22,20 @@ public interface IMediaStorage
     /// <summary>For a large upload (a sermon MP3) that must not be held in memory.</summary>
     Task PutStreamAsync(string key, Stream content, string contentType, CancellationToken token = default);
     Task<Stream?> OpenAsync(string key, CancellationToken token = default);
+    /// <summary>
+    /// A byte range of a stored file, for a player that seeks. A blob is fetched with a Range request so a seek
+    /// costs a few KB instead of the whole file; a disk file is seeked. Null when the key is missing or unreadable.
+    /// </summary>
+    Task<MediaSlice?> OpenRangeAsync(string key, long start, long length, CancellationToken token = default);
     Task<bool> ExistsAsync(string key, CancellationToken token = default);
     Task DeleteAsync(string key, CancellationToken token = default);
     Task<long?> LengthAsync(string key, CancellationToken token = default);
     /// <summary>Every stored file name under a folder prefix such as "gallery/".</summary>
     Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken token = default);
 }
+
+/// <summary>Bytes that are actually on offer: where they start, how many, and the file's size in total.</summary>
+public sealed record MediaSlice(Stream Content, long Start, long Length, long TotalLength);
 
 public static class MediaKeys
 {
@@ -125,6 +133,17 @@ public sealed class DiskMediaStorage(IWebHostEnvironment environment) : IMediaSt
             ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous)
             : null;
         return Task.FromResult(stream);
+    }
+
+    public Task<MediaSlice?> OpenRangeAsync(string key, long start, long length, CancellationToken token = default)
+    {
+        var path = PathFor(MediaKeys.Normalize(key));
+        if (!File.Exists(path)) return Task.FromResult<MediaSlice?>(null);
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
+        var total = file.Length;
+        if (start < 0 || length <= 0 || start >= total) { file.Dispose(); return Task.FromResult<MediaSlice?>(null); }
+        file.Seek(start, SeekOrigin.Begin);
+        return Task.FromResult<MediaSlice?>(new MediaSlice(file, start, Math.Min(length, total - start), total));
     }
 
     public Task<bool> ExistsAsync(string key, CancellationToken token = default) => Task.FromResult(File.Exists(PathFor(MediaKeys.Normalize(key))));
@@ -326,6 +345,39 @@ public sealed class VercelBlobStorage(
             return null;
         }
         return await response.Content.ReadAsStreamAsync(token);
+    }
+
+    public async Task<MediaSlice?> OpenRangeAsync(string key, long start, long length, CancellationToken token = default)
+    {
+        var url = await BlobUrlAsync(MediaKeys.Normalize(key), token);
+        if (url is null) return null;
+        using var client = factory.CreateClient(ClientName);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        // The store answers a Range request with 206 and Content-Range, so a seek transfers only those bytes.
+        request.Headers.Range = new RangeHeaderValue(start, start + length - 1);
+        // Not disposed here: the caller streams this response body out. Disposing would close the stream.
+        var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+        if (!response.IsSuccessStatusCode)
+        {
+            response.Dispose();
+            logger.LogWarning("Blob {Key} could not be read for a byte range ({Status}).", key, (int)response.StatusCode);
+            return null;
+        }
+        var content = await response.Content.ReadAsStreamAsync(token);
+        if (response.StatusCode == HttpStatusCode.PartialContent
+            && response.Content.Headers.ContentRange is { From: long from, To: long to } range)
+            return new MediaSlice(content, from, to - from + 1, range.Length ?? to + 1);
+        // Something between us and the store ignored the Range header or answered 200: skip the bytes before the
+        // requested start, so the player never receives the beginning of the file where it asked for the middle.
+        var total = response.Content.Headers.ContentLength ?? start + length;
+        var skip = new byte[81920];
+        for (var left = start; left > 0; )
+        {
+            var read = await content.ReadAsync(skip.AsMemory(0, (int)Math.Min(skip.Length, left)), token);
+            if (read == 0) break;
+            left -= read;
+        }
+        return new MediaSlice(content, start, Math.Max(0, Math.Min(length, total - start)), total);
     }
 
     public async Task<bool> ExistsAsync(string key, CancellationToken token = default)

@@ -287,11 +287,31 @@ app.MapGet("/health", async (MediaDbContext db, CovenantMedia.Infrastructure.Sch
   imageNote = CovenantMedia.Infrastructure.NativeSkiaLibrary.UnavailableReason
  }, statusCode: healthy ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
 });
-// Serves uploaded sermon audio. Range processing keeps seeking inside the admin and public players working.
-app.MapGet("/recordings/{file}", async (string file, CovenantMedia.Services.RecordingAudioStore recordings) =>
+// Serves uploaded sermon audio. A player seeks by asking for one byte range, so that range is asked of the store
+// instead of the whole file being pulled through the app: Results.Stream cannot do this for a blob, because the
+// network stream it receives has no length and cannot seek, so it answered 200 with all 79 MB and seeking waited.
+app.MapGet("/recordings/{file}", async (string file, HttpContext http, CovenantMedia.Services.RecordingAudioStore recordings) =>
 {
- var stream = await recordings.OpenAsync(CovenantMedia.Services.RecordingAudioStore.UrlPrefix + file);
- return stream is null ? Results.NotFound() : Results.Stream(stream, "audio/mpeg", enableRangeProcessing: true);
+ var url = CovenantMedia.Services.RecordingAudioStore.UrlPrefix + file;
+ var total = await recordings.LengthAsync(url, http.RequestAborted);
+ if (total is null or <= 0) return Results.NotFound();
+ var range = CovenantMedia.Infrastructure.ByteRange.Parse(http.Request.Headers.Range.ToString(), total.Value);
+ http.Response.Headers.AcceptRanges = "bytes";
+ if (range.Unsatisfiable)
+ {
+  http.Response.Headers.ContentRange = $"bytes */{total.Value}";
+  return Results.StatusCode(StatusCodes.Status416RangeNotSatisfiable);
+ }
+ var slice = await recordings.OpenRangeAsync(url, range.Start, range.End - range.Start + 1, http.RequestAborted);
+ if (slice is null) return Results.NotFound();
+ http.Response.StatusCode = range.IsPartial ? StatusCodes.Status206PartialContent : StatusCodes.Status200OK;
+ http.Response.ContentType = "audio/mpeg";
+ http.Response.ContentLength = slice.Length;
+ if (range.IsPartial) http.Response.Headers.ContentRange = $"bytes {slice.Start}-{slice.Start + slice.Length - 1}/{slice.TotalLength}";
+ // A player that seeks away abandons the response it started; that is normal, not a failure to log.
+ try { await using (slice.Content) await slice.Content.CopyToAsync(http.Response.Body, http.RequestAborted); }
+ catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested) { }
+ return Results.Empty;
 });
 // Replay posters are stored off the container's disk; committed /images files are still served as static files.
 app.MapGet("/images/messages/{file}", async (string file, CovenantMedia.Services.RecordingPosterStore posters) =>

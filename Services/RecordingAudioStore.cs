@@ -32,6 +32,13 @@ public sealed class RecordingAudioStore(IMediaStorage storage)
         return key is null ? null : await storage.OpenAsync(key, token);
     }
 
+    /// <summary>Just the bytes a player asked for; see IMediaStorage.OpenRangeAsync.</summary>
+    public Task<MediaSlice?> OpenRangeAsync(string? url, long start, long length, CancellationToken token = default)
+    {
+        var key = KeyFor(url);
+        return key is null ? Task.FromResult<MediaSlice?>(null) : storage.OpenRangeAsync(key, start, length, token);
+    }
+
     public async Task<long?> LengthAsync(string? url, CancellationToken token = default)
     {
         var key = KeyFor(url);
