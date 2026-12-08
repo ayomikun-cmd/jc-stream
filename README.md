@@ -26,7 +26,7 @@ The seed flag adds three unpublished sample services when the database has no se
 `ConnectionStrings__MediaDatabase` is still honoured, but only when it holds a Postgres string (`postgres://…`, `postgresql://…` or `Host=…`); anything else is ignored and the app falls back to `DATABASE_URL`.
 
 For HTTPS development: `dotnet dev-certs https --trust`, then `dotnet run --launch-profile https`.
-Do not deploy with development settings. In production the database URL is a Neon secret, uploaded files go to Vercel Blob when `BLOB_READ_WRITE_TOKEN` is configured (otherwise they land on the container's disk and are lost when it scales to zero), and `/health` reports which database and storage backend are in use.
+Do not deploy with development settings. In production the database URL is a Neon secret, uploaded files go to Vercel Blob when a Blob store is connected (`BLOB_STORE_ID`, written with the platform's OIDC token; a `BLOB_READ_WRITE_TOKEN` is only needed outside Vercel) (otherwise they land on the container's disk and are lost when it scales to zero), and `/health` reports which database and storage backend are in use.
 
 ## What works
 

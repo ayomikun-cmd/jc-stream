@@ -160,8 +160,8 @@ public sealed class DiskMediaStorage(IWebHostEnvironment environment) : IMediaSt
 
 /// <summary>
 /// Vercel Blob. Uploads go to https://blob.vercel-storage.com and are read back through the blob's own URL, so
-/// nothing depends on the container's disk. Enabled only when BLOB_READ_WRITE_TOKEN is present, which Vercel
-/// adds when a Blob store is connected to the project.
+/// nothing depends on the container's disk. Enabled only when a Blob store is configured (BLOB_STORE_ID, or a
+/// pasted BLOB_READ_WRITE_TOKEN), which Vercel sets when a Blob store is connected to the project.
 /// </summary>
 public sealed class VercelBlobStorage(
     IHttpClientFactory factory,
@@ -236,7 +236,7 @@ public sealed class VercelBlobStorage(
     private void RequireWrite(string action)
     {
         if (!CanWrite)
-            throw new IOException($"Blob storage has no credential to {action}: connect the store (BLOB_STORE_ID) to the project or set BLOB_READ_WRITE_TOKEN.");
+            throw new IOException($"Blob storage has no credential to {action}: connect the store (BLOB_STORE_ID) to the project so the platform OIDC token reaches the app, or set BLOB_READ_WRITE_TOKEN.");
     }
 
     private HttpClient Client()
@@ -378,9 +378,9 @@ public sealed class VercelBlobStorage(
     {
         if (!CanWrite)
         {
-            // Listing is an authenticated call. Without a token the store still serves files by URL, but the
-            // backup and the recover tool cannot enumerate it until BLOB_READ_WRITE_TOKEN is set.
-            logger.LogWarning("Blob listing needs BLOB_READ_WRITE_TOKEN; {Prefix} could not be listed.", prefix);
+            // Listing is an authenticated call. Without a credential the store still serves files by URL, but the
+            // backup and the recover tool cannot enumerate it until one is available.
+            logger.LogWarning("Blob listing needs a write credential; {Prefix} could not be listed.", prefix);
             return [];
         }
         var names = new List<string>();

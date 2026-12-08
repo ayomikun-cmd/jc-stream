@@ -40,7 +40,7 @@ public sealed class BackupController(MediaDbContext db, IMediaStorage storage) :
         // otherwise return an empty set and the zip would silently omit all remote media.
         if (!storage.CanList)
         {
-            TempData["Notice"] = "A full backup is unavailable because the media store cannot be listed. Configure BLOB_READ_WRITE_TOKEN, then try again.";
+            TempData["Notice"] = "A full backup is unavailable because the media store cannot be listed. Connect the Blob store to the project (or set a read-write token), then try again.";
             return RedirectToAction(nameof(Index));
         }
         var token = HttpContext.RequestAborted;

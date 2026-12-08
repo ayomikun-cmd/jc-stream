@@ -21,8 +21,9 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<CovenantMedia.Infrastructure.SchemaStatus>();
 // Brotli/Gzip for HTML, JSON and static assets. Compression over HTTPS is off by default.
 builder.Services.AddResponseCompression(o => { o.EnableForHttps = true; o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(new[] { "text/html" }); });
-// Uploaded files go to Vercel Blob when BLOB_READ_WRITE_TOKEN is set, and to App_Data/wwwroot otherwise; a
-// container's disk disappears when it scales to zero. See Services/MediaStorage.cs.
+// Uploaded files go to Vercel Blob when a store is connected (BLOB_STORE_ID, written with the platform OIDC
+// token), and to App_Data/wwwroot otherwise; a container's disk disappears when it scales to zero.
+// See Services/MediaStorage.cs.
 CovenantMedia.Services.MediaStorageRegistration.AddMediaStorage(builder.Services, builder.Configuration);
 builder.Services.AddSingleton<CovenantMedia.Services.GalleryStore>();
 builder.Services.AddSingleton<CovenantMedia.Services.PastoralMessageStore>();
