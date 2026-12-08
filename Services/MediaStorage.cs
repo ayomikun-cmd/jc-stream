@@ -364,11 +364,20 @@ public sealed class VercelBlobStorage(
             return null;
         }
         var content = await response.Content.ReadAsStreamAsync(token);
-        if (response.StatusCode == HttpStatusCode.PartialContent
-            && response.Content.Headers.ContentRange is { From: long from, To: long to } range)
-            return new MediaSlice(content, from, to - from + 1, range.Length ?? to + 1);
-        // Something between us and the store ignored the Range header or answered 200: skip the bytes before the
-        // requested start, so the player never receives the beginning of the file where it asked for the middle.
+        // The body is handed back wrapped, so closing the slice closes the response too: a player that seeks away
+        // mid-transfer must not leave the connection to the store open.
+        if (response.StatusCode == HttpStatusCode.PartialContent)
+        {
+            if (response.Content.Headers.ContentRange is { From: long from, To: long to } range)
+                return new MediaSlice(new ResponseStream(content, response, to - from + 1), from, to - from + 1, range.Length ?? to + 1);
+            // A 206 without Content-Range still starts where the range asked, so the bytes must not be skipped
+            // again: skipping here would hand the player the middle of the slice, or nothing at all.
+            var partial = response.Content.Headers.ContentLength ?? length;
+            var partialLength = Math.Min(length, partial);
+            return new MediaSlice(new ResponseStream(content, response, partialLength), start, partialLength, start + partial);
+        }
+        // A plain 200 means the Range header was ignored: skip to the requested start ourselves, so the player
+        // never receives the beginning of the file where it asked for the middle.
         var total = response.Content.Headers.ContentLength ?? start + length;
         var skip = new byte[81920];
         for (var left = start; left > 0; )
@@ -377,7 +386,73 @@ public sealed class VercelBlobStorage(
             if (read == 0) break;
             left -= read;
         }
-        return new MediaSlice(content, start, Math.Max(0, Math.Min(length, total - start)), total);
+        var available = Math.Max(0, Math.Min(length, total - start));
+        return new MediaSlice(new ResponseStream(content, response, available), start, available, total);
+    }
+
+    /// <summary>A response body that stops at the slice and takes its HTTP response down with it once the caller
+    /// is finished reading, so a player that seeks away never leaves the connection to the store open.</summary>
+    private sealed class ResponseStream(Stream content, HttpResponseMessage response, long? limit = null) : Stream
+    {
+        private long remaining = limit ?? long.MaxValue;
+        private bool disposed;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var allowed = (int)Math.Min(count, remaining);
+            if (allowed <= 0) return 0;
+            var read = content.Read(buffer, offset, allowed);
+            remaining -= read;
+            return read;
+        }
+        public override int Read(Span<byte> buffer)
+        {
+            var allowed = (int)Math.Min(buffer.Length, remaining);
+            if (allowed <= 0) return 0;
+            var read = content.Read(buffer[..allowed]);
+            remaining -= read;
+            return read;
+        }
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken token)
+        {
+            var allowed = (int)Math.Min(count, remaining);
+            if (allowed <= 0) return 0;
+            var read = await content.ReadAsync(buffer.AsMemory(offset, allowed), token);
+            remaining -= read;
+            return read;
+        }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+        {
+            var allowed = (int)Math.Min(buffer.Length, remaining);
+            if (allowed <= 0) return 0;
+            var read = await content.ReadAsync(buffer[..allowed], token);
+            remaining -= read;
+            return read;
+        }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            DisposeResponse();
+            base.Dispose(disposing);
+        }
+        public override ValueTask DisposeAsync()
+        {
+            DisposeResponse();
+            return ValueTask.CompletedTask;
+        }
+        private void DisposeResponse()
+        {
+            if (disposed) return;
+            disposed = true;
+            response.Dispose();
+        }
     }
 
     public async Task<bool> ExistsAsync(string key, CancellationToken token = default)

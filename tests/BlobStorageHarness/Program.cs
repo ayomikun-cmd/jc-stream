@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using CovenantMedia.Services;
@@ -121,6 +122,58 @@ Check("length reports the stored size", await store.LengthAsync("gallery/photo-1
 Check("missing file reports no length", await store.LengthAsync("gallery/missing.webp") is null);
 Check("missing file does not exist", await store.ExistsAsync("gallery/missing.webp") == false);
 Check("missing file reads as null", await store.OpenAsync("gallery/missing.webp") is null);
+
+// ---------------------------------------------------------------- byte ranges
+// The route forwards a player's seek to the store as a Range request. Three things have to hold: the request
+// asks for the right bytes, the returned slice starts where asked (even when the store answers 206 without
+// Content-Range, where skipping again would return the wrong bytes or none), and closing the slice closes the
+// upstream response so a seek never leaks a connection.
+MediaSlice? ReadRange(string key, long start, long length) => store.OpenRangeAsync(key, start, length).GetAwaiter().GetResult();
+
+api.RangeMode = PublicRangeMode.PartialWithHeader;
+var ranged = ReadRange("gallery/photo-1.webp", 4, 5)!;
+var rangeCall = api.LastCall(HttpMethod.Get);
+Check("a seek asks the store for exactly those bytes",
+    rangeCall?.Headers.GetValueOrDefault("Range") == "bytes=4-8", "got: " + (rangeCall?.Headers.GetValueOrDefault("Range") ?? "none"));
+Check("a 206 with Content-Range reports its own start, length and total",
+    ranged.Start == 4 && ranged.Length == 5 && ranged.TotalLength == bytes.Length,
+    $"start={ranged.Start} length={ranged.Length} total={ranged.TotalLength}");
+using (var buffer = new MemoryStream())
+{
+    ranged.Content.CopyTo(buffer);
+    Check("the slice carries the requested bytes", buffer.ToArray().SequenceEqual(bytes[4..9]),
+        "got: " + Encoding.UTF8.GetString(buffer.ToArray()));
+}
+var disposedBefore = api.DisposedBodies;
+ranged.Content.Dispose();
+Check("disposing the slice disposes the upstream response", api.LastBody?.Disposed == true && api.DisposedBodies == disposedBefore + 1,
+    $"body disposed={api.LastBody?.Disposed}, count {disposedBefore}->{api.DisposedBodies}");
+
+api.RangeMode = PublicRangeMode.PartialWithoutHeader;
+var headerless = ReadRange("gallery/photo-1.webp", 4, 5)!;
+using (var buffer = new MemoryStream())
+{
+    headerless.Content.CopyTo(buffer);
+    Check("a 206 without Content-Range is not skipped a second time", buffer.ToArray().SequenceEqual(bytes[4..9]),
+        "got: " + Encoding.UTF8.GetString(buffer.ToArray()));
+}
+Check("a 206 without Content-Range still reports a usable slice", headerless.Start == 4 && headerless.Length == 5,
+    $"start={headerless.Start} length={headerless.Length}");
+headerless.Content.Dispose();
+Check("that slice also disposes its response", api.DisposedBodies == disposedBefore + 2,
+    $"count {disposedBefore}->{api.DisposedBodies}");
+
+api.RangeMode = PublicRangeMode.Full;
+var skipped = ReadRange("gallery/photo-1.webp", 4, 5)!;
+using (var buffer = new MemoryStream())
+{
+    skipped.Content.CopyTo(buffer);
+    Check("a plain 200 is skipped to the requested start", buffer.ToArray().SequenceEqual(bytes[4..9]),
+        "got: " + Encoding.UTF8.GetString(buffer.ToArray()));
+}
+Check("a plain 200 reports the whole file as its total", skipped.TotalLength == bytes.Length && skipped.Length == 5,
+    $"total={skipped.TotalLength} length={skipped.Length}");
+skipped.Content.Dispose();
 
 // ---------------------------------------------------------------- listing
 await store.PutAsync("gallery/photo-2.webp", bytes, "image/webp");
@@ -285,6 +338,10 @@ sealed class StubBlobApi : HttpMessageHandler
     public int PageLimitOverride { get; set; }
     public bool RejectNextPut { get; set; }
     public bool FailList { get; set; }
+    /// <summary>How the public file url answers a Range request; the real store always sends 206 and Content-Range.</summary>
+    public PublicRangeMode RangeMode { get; set; } = PublicRangeMode.Full;
+    public int DisposedBodies { get; private set; }
+    public ProbeContent? LastBody { get; private set; }
 
     public Call? LastCall(HttpMethod method) => Calls.LastOrDefault(call => call.Method == method.Method);
 
@@ -376,9 +433,21 @@ sealed class StubBlobApi : HttpMessageHandler
     {
         var pathname = uri.AbsolutePath.TrimStart('/');
         if (!Files.TryGetValue(pathname, out var content)) return new HttpResponseMessage(HttpStatusCode.NotFound);
+        // HEAD asks for the length only; the range cases below are what a playing audio element triggers.
         if (request.Method == HttpMethod.Head)
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) };
-        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ProbeContent(content, this) };
+        var asked = request.Headers.Range?.Ranges.FirstOrDefault();
+        if (RangeMode != PublicRangeMode.Full && asked?.From is long from)
+        {
+            var to = asked.To is long end ? (int)Math.Min(end, content.Length - 1) : content.Length - 1;
+            var slice = content[(int)from..(to + 1)];
+            var response = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ProbeContent(slice, this) };
+            // PartialWithoutHeader models a proxy that answered 206 but dropped the range metadata.
+            if (RangeMode == PublicRangeMode.PartialWithHeader)
+                response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, to, content.Length);
+            return response;
+        }
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ProbeContent(content, this) };
     }
 
     private static Dictionary<string, string> ParseQuery(string query)
@@ -394,4 +463,33 @@ sealed class StubBlobApi : HttpMessageHandler
 
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
+    public void NoteBody(ProbeContent body) => LastBody = body;
+    public void NoteDisposed() => DisposedBodies++;
+}
+
+enum PublicRangeMode { Full, PartialWithHeader, PartialWithoutHeader }
+
+/// <summary>A response body that remembers whether it was disposed, to prove the range code closes it.</summary>
+sealed class ProbeContent : ByteArrayContent
+{
+    private readonly StubBlobApi owner;
+
+    public ProbeContent(byte[] bytes, StubBlobApi owner) : base(bytes)
+    {
+        this.owner = owner;
+        owner.NoteBody(this);
+    }
+
+    public bool Disposed { get; private set; }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !Disposed)
+        {
+            Disposed = true;
+            owner.NoteDisposed();
+        }
+        base.Dispose(disposing);
+    }
 }
