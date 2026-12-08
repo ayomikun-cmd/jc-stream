@@ -1,0 +1,109 @@
+{
+  "albums": [
+    {
+      "title": "First Sunday of 2026",
+      "date": "2026-01-04",
+      "description": "We began 2026 together in worship, thanksgiving and fellowship at Jesus Covenant. These moments are from our first Sunday service of the year.",
+      "published": true,
+      "files": [
+        "gallery/first-sunday-of-2026-202-1.jpg",
+        "gallery/first-sunday-of-2026-202-2.webp",
+        "gallery/first-sunday-of-2026-202-3.webp",
+        "gallery/first-sunday-of-2026-202-4.webp",
+        "gallery/first-sunday-of-2026-202-5.webp",
+        "gallery/first-sunday-of-2026-202-6.webp"
+      ]
+    },
+    {
+      "title": "Sunday Service — 27 September 2026",
+      "date": "2026-09-27",
+      "description": "Worship, praise and fellowship from our Sunday service on 27 September 2026.",
+      "published": true,
+      "files": [
+        "gallery/sunday-service-27-septem-1.webp",
+        "gallery/sunday-service-27-septem-2.webp",
+        "gallery/sunday-service-27-septem-3.webp",
+        "gallery/sunday-service-27-septem-4.webp",
+        "gallery/sunday-service-27-septem-5.webp",
+        "gallery/sunday-service-27-septem-6.webp",
+        "gallery/sunday-service-27-septem-7.webp",
+        "gallery/sunday-service-27-septem-8.webp",
+        "gallery/sunday-service-27-septem-9.webp"
+      ]
+    },
+    {
+      "title": "Thanksgiving Service — First Sunday in October 2026",
+      "date": "2026-10-04",
+      "description": "Worship, thanksgiving and fellowship from our first Sunday in October service.",
+      "published": true,
+      "files": [
+        "gallery/thanksgiving-service-fir-1.webp",
+        "gallery/thanksgiving-service-fir-2.webp",
+        "gallery/thanksgiving-service-fir-3.webp",
+        "gallery/thanksgiving-service-fir-4.webp",
+        "gallery/thanksgiving-service-fir-5.webp"
+      ]
+    },
+    {
+      "title": "Sunday Service",
+      "date": "2026-10-11",
+      "description": "Moments from the Sunday service at RCCG Jesus Covenant, Bodija, Ibadan.",
+      "published": true,
+      "files": [
+        "gallery/sunday-service-11-octobe-1.webp",
+        "gallery/sunday-service-11-octobe-2.webp",
+        "gallery/sunday-service-11-octobe-3.webp",
+        "gallery/sunday-service-11-octobe-4.webp",
+        "gallery/sunday-service-11-octobe-5.webp",
+        "gallery/sunday-service-11-octobe-6.webp",
+        "gallery/sunday-service-11-octobe-7.webp",
+        "gallery/sunday-service-11-octobe-8.webp",
+        "gallery/sunday-service-11-octobe-9.webp",
+        "gallery/sunday-service-11-octobe-10.webp",
+        "gallery/sunday-service-11-octobe-11.webp",
+        "gallery/sunday-service-11-octobe-12.webp",
+        "gallery/sunday-service-11-octobe-13.webp",
+        "gallery/sunday-service-11-octobe-14.webp",
+        "gallery/sunday-service-11-octobe-15.webp",
+        "gallery/sunday-service-11-octobe-16.webp",
+        "gallery/sunday-service-11-octobe-17.webp",
+        "gallery/sunday-service-11-octobe-18.webp",
+        "gallery/sunday-service-11-octobe-19.webp",
+        "gallery/sunday-service-11-octobe-20.webp",
+        "gallery/sunday-service-11-octobe-21.webp",
+        "gallery/sunday-service-11-octobe-22.webp",
+        "gallery/sunday-service-11-octobe-23.webp",
+        "gallery/sunday-service-11-octobe-24.webp",
+        "gallery/sunday-service-11-octobe-25.webp",
+        "gallery/sunday-service-11-octobe-26.webp"
+      ]
+    },
+    {
+      "title": "Youth Service",
+      "date": "2026-10-18",
+      "description": "Worship, fellowship and the Sunday youth service at RCCG Jesus Covenant, Bodija, Ibadan.",
+      "published": true,
+      "files": [
+        "gallery/youth-service-18-october-1.webp",
+        "gallery/youth-service-18-october-2.webp",
+        "gallery/youth-service-18-october-3.webp",
+        "gallery/youth-service-18-october-4.webp",
+        "gallery/youth-service-18-october-5.webp",
+        "gallery/youth-service-18-october-6.webp",
+        "gallery/youth-service-18-october-7.webp",
+        "gallery/youth-service-18-october-8.webp",
+        "gallery/youth-service-18-october-9.webp",
+        "gallery/youth-service-18-october-10.webp",
+        "gallery/youth-service-18-october-11.webp",
+        "gallery/youth-service-18-october-12.webp",
+        "gallery/youth-service-18-october-13.webp",
+        "gallery/youth-service-18-october-14.webp",
+        "gallery/youth-service-18-october-15.webp",
+        "gallery/youth-service-18-october-16.webp",
+        "gallery/youth-service-18-october-17.webp",
+        "gallery/youth-service-18-october-18.webp",
+        "gallery/youth-service-18-october-19.webp"
+      ]
+    }
+  ]
+}

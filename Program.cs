@@ -118,6 +118,18 @@ if (args.Contains("--import-extras"))
  foreach (var note in report.Notes) Console.WriteLine("  " + note);
  return;
 }
+// Wires photos that are already in the store into gallery albums, for a batch uploaded outside the admin or
+// carried over from an older host. Running it twice adds nothing: a file any album lists is skipped.
+if (args.Contains("--adopt-gallery"))
+{
+ var position = Array.IndexOf(args, "--adopt-gallery");
+ if (position + 1 >= args.Length) throw new ArgumentException("A gallery manifest file path is required.");
+ using var scope = app.Services.CreateScope();
+ var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+ var media = scope.ServiceProvider.GetRequiredService<CovenantMedia.Services.IMediaStorage>();
+ await CovenantMedia.Services.GalleryImport.AdoptAsync(db, media, args[position + 1]);
+ return;
+}
 // Adds a service and its replay link from the command line, for a Sunday the media team has not entered yet.
 if (args.Contains("--add-service"))
 {
