@@ -238,6 +238,7 @@ const enhancePage = () => {
  // A browser push subscription lets the service worker receive live alerts
  // even after the visitor closes this page.
  const liveOptIn = document.querySelector('[data-live-notifications]');
+ const liveOptInPanel = document.querySelector('[data-live-notification-panel]');
  const liveStatus = document.querySelector('[data-live-notification-status]');
  const liveCsrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
  const pushBase64UrlBytes = value => {
@@ -251,21 +252,23 @@ const enhancePage = () => {
  if (liveOptIn) {
   const initLivePush = async () => {
    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-    liveStatus.textContent = 'Background notifications are not supported by this browser.';
-    liveOptIn.disabled = true;
+    liveOptInPanel.hidden = true;
     return;
    }
    try {
     const registration = await navigator.serviceWorker.register('/sw.js');
     const subscription = await registration.pushManager.getSubscription();
+    if (subscription) liveOptInPanel.hidden = false;
+    else {
+     const config = await fetch('/Live/PushConfig', {cache:'no-store'});
+     if (!config.ok) { liveOptInPanel.hidden = true; return; }
+     liveOptInPanel.hidden = false;
+    }
     liveOptIn.textContent = subscription ? 'Turn off notifications' : 'Turn on notifications';
     if (subscription) liveStatus.textContent = 'This device is set to receive live service alerts.';
     else if (Notification.permission === 'denied') liveStatus.textContent = 'Notifications are blocked in your browser settings.';
-    else {
-     const config = await fetch('/Live/PushConfig', {cache:'no-store'});
-     liveStatus.textContent = config.ok ? 'Get an alert when the media team starts a live service.' : 'Live alerts are being set up. You can still watch or listen here.';
-    }
-   } catch { liveStatus.textContent = 'Could not prepare notifications on this device.'; }
+    else liveStatus.textContent = 'Get an alert when the media team starts a live service.';
+   } catch { liveOptInPanel.hidden = true; }
   };
   liveOptIn.addEventListener('click', async () => {
    liveOptIn.disabled = true;

@@ -264,7 +264,9 @@ app.MapGet("/health", async (MediaDbContext db, CovenantMedia.Infrastructure.Sch
 {
  var canReach = false;
  try { canReach = await db.Database.CanConnectAsync(); } catch { canReach = false; }
- var healthy = canReach && schema.IsCurrent == true;
+ var storage = app.Services.GetRequiredService<CovenantMedia.Services.IMediaStorage>();
+ var storageWritable = storage.CanWrite;
+ var healthy = canReach && schema.IsCurrent == true && storageWritable;
  return Results.Json(new
  {
   app = "ok",
@@ -273,12 +275,12 @@ app.MapGet("/health", async (MediaDbContext db, CovenantMedia.Infrastructure.Sch
   pendingMigrations = schema.PendingCount,
   note = schema.Reason,
   // "disk" means uploads land on the container's own filesystem and are lost when it scales to zero.
-  storage = app.Services.GetRequiredService<CovenantMedia.Services.IMediaStorage>().IsRemote ? "vercel-blob" : "disk",
+  storage = storage.IsRemote ? "vercel-blob" : "disk",
   // False means files can be read from the store but uploads have no credential.
-  storageWritable = app.Services.GetRequiredService<CovenantMedia.Services.IMediaStorage>() is not CovenantMedia.Services.VercelBlobStorage blob || blob.CanWrite,
+  storageWritable,
   // "oidc" means the platform's own rotating token is authenticating uploads; "static-token" a pasted one;
   // "none" means uploads have no credential. Never the value itself.
-  storageCredential = app.Services.GetRequiredService<CovenantMedia.Services.IMediaStorage>() is CovenantMedia.Services.VercelBlobStorage credential ? credential.CredentialKind : "disk",
+  storageCredential = storage is CovenantMedia.Services.VercelBlobStorage credential ? credential.CredentialKind : "disk",
   // "unavailable" means photos are stored in their original format; see Infrastructure/NativeSkiaLibrary.cs.
   imageLibrary = CovenantMedia.Infrastructure.NativeSkiaLibrary.UnavailableReason is null ? "ok" : "unavailable",
   imageNote = CovenantMedia.Infrastructure.NativeSkiaLibrary.UnavailableReason

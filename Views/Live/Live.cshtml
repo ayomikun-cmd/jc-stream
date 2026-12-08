@@ -32,7 +32,7 @@
     </div>
     <partial name="_ShareButtons" />
     @if (ViewBag.ScheduleLive == true) { <p class="live-auto-note">This is a scheduled service time, so the page opened by itself. It closes when the service window ends.</p> }
-    <div class="live-notification-optin"><div><strong>Get a live service alert</strong><p>Tap the button, then choose Allow when your browser asks. You can change this device’s alert settings at any time.</p><p class="subtle" data-live-notification-status role="status">Notifications are off.</p></div><button class="button secondary" type="button" data-live-notifications>Notify me when live</button>@Html.AntiForgeryToken()</div>
+    <div class="live-notification-optin" data-live-notification-panel hidden><div><strong>Get a live service alert</strong><p>Tap the button, then choose Allow when your browser asks. You can change this device’s alert settings at any time.</p><p class="subtle" data-live-notification-status role="status">Notifications are off.</p></div><button class="button secondary" type="button" data-live-notifications>Notify me when live</button>@Html.AntiForgeryToken()</div>
     @if (showAudioStage)
     {
         <div class="stream-heading"><span class="live-badge">● @(Model is null ? "CHURCH AUDIO" : "LIVE SERVICE")</span><h2>@(Model?.Title ?? "Our audio stream")</h2></div>

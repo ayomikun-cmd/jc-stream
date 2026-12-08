@@ -5,18 +5,25 @@
 <section class="section editor">
  <a asp-area="Admin" asp-controller="Services" asp-action="Index">← Media admin</a>
  <h1>Backups</h1>
- <p>The site’s content lives in the database and its audio, gallery photos and posters live in folders on the hosting account. Nothing on a shared host is a second copy, so download this regularly and keep the file somewhere else — this PC, a phone, or OneDrive.</p>
+ <p>The site’s content lives in the database. Uploaded audio, gallery photos and posters live in @ViewBag.Storage. Keep regular backups somewhere separate from the live site.</p>
+ @if (ViewBag.StorageCanList == false)
+ {
+  <div class="notice" role="alert"><strong>Full backup is unavailable.</strong> The site can read media from Vercel Blob, but it cannot list files for backup or upload new files. Connect the Blob store to the Vercel project (so the platform credential is available) and redeploy before using uploads or downloading a full backup.</div>
+ }
  <div class="admin-groups">
   <div class="admin-group"><h2>@ViewBag.Services</h2><p>Services and messages</p></div>
   <div class="admin-group"><h2>@ViewBag.Albums</h2><p>Gallery albums · @ViewBag.Photos photos</p></div>
   <div class="admin-group"><h2>@ViewBag.Testimonies</h2><p>Testimonies · @ViewBag.Requests requests</p></div>
  </div>
+ @if (ViewBag.StorageCanList == true)
+ {
  <div class="admin-groups">
   <div class="admin-group"><h2>@ViewBag.AudioFiles</h2><p>Sermon audio files</p></div>
   <div class="admin-group"><h2>@ViewBag.GalleryFiles</h2><p>Gallery image files</p></div>
   <div class="admin-group"><h2>@ViewBag.PosterFiles</h2><p>Poster images</p></div>
  </div>
- <p><a class="button" asp-action="Download">Download full backup (.zip)</a></p>
+ }
+ @if (ViewBag.StorageCanList == true) { <p><a class="button" asp-action="Download">Download full backup (.zip)</a></p> }
  <p class="subtle">The zip holds <code>content.json</code> (every table) plus the uploaded folders, and is private: it contains drafts, transcripts and care requests. A full archive can be a few hundred megabytes, so download it on Wi-Fi and keep the file out of public sharing.</p>
  <h2>After a disaster</h2>
  <ol>
