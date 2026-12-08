@@ -264,6 +264,9 @@ public sealed class VercelBlobStorage(
         request.Headers.TryAddWithoutValidation("x-vercel-blob-access", access);
         // The name is generated here, so the store must not add its own suffix: a saved URL has to find it again.
         request.Headers.TryAddWithoutValidation("x-add-random-suffix", "0");
+        // A key is fixed, so saving it again must replace the file. Without this the store answers "this blob
+        // already exists", which would make a repeated bulk upload fail on every file it had already sent.
+        request.Headers.TryAddWithoutValidation("x-allow-overwrite", "1");
         request.Headers.TryAddWithoutValidation("x-cache-control-max-age", "31536000");
         request.Headers.TryAddWithoutValidation("x-content-type", contentType);
     }

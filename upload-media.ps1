@@ -6,7 +6,10 @@
 # gets from the platform. A BLOB_READ_WRITE_TOKEN is still honoured if one exists, but nothing requires it.
 param(
     [string]$Configuration = 'Release',
-    [string]$Project = 'jc-stream'
+    [string]$Project = 'jc-stream',
+    # Which folders to push this run, comma separated (folders=gallery,posters). Recordings are large, so they
+    # are usually sent as their own run. A plain string because -File cannot pass an array.
+    [string]$Folders = 'gallery,posters,recordings'
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -23,30 +26,55 @@ function Read-EnvValue([string]$Name) {
     return $null
 }
 
+# A dev token lives 12 hours, and `vercel env pull` leaves one behind in .env.local, so a token found there may
+# already be expired - the Blob API answers those with 403 "Invalid token". Check the JWT's exp claim before use,
+# with five minutes of slack, because an upload run is long.
+function Test-OidcToken([string]$Token) {
+    if ([string]::IsNullOrWhiteSpace($Token)) { return $false }
+    try {
+        $payload = ($Token.Split('.'))[1].Replace('-', '+').Replace('_', '/')
+        switch ($payload.Length % 4) {
+            2 { $payload += '==' }
+            3 { $payload += '=' }
+        }
+        $claims = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json
+        return ([long]$claims.exp -gt ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 300))
+    }
+    catch { return $false }
+}
+
 # The store id and access mode drive where uploads go; the app reads them from its configuration.
 foreach ($name in @('BLOB_STORE_ID', 'BLOB_PUBLIC_BASE_URL', 'BLOB_ACCESS')) {
     if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
         $value = Read-EnvValue $name
-        if (-not [string]::IsNullOrWhiteSpace($value)) { Set-Item -Path "Env:$name" -Value $value }
+        if (-not [string]::IsNullOrWhiteSpace($value)) { Set-Item -Path "Env:$Name" -Value $value }
     }
 }
 
-$credential = 'the platform OIDC token'
-if ([string]::IsNullOrWhiteSpace($env:VERCEL_OIDC_TOKEN)) {
+$oidc = $env:VERCEL_OIDC_TOKEN
+if (-not (Test-OidcToken $oidc)) {
     $fromFile = Read-EnvValue 'VERCEL_OIDC_TOKEN'
-    if (-not [string]::IsNullOrWhiteSpace($fromFile)) { $env:VERCEL_OIDC_TOKEN = $fromFile }
+    if (Test-OidcToken $fromFile) { $oidc = $fromFile }
+    else { $oidc = $null }
 }
-if ([string]::IsNullOrWhiteSpace($env:VERCEL_OIDC_TOKEN) -and (Get-Command vercel -ErrorAction SilentlyContinue)) {
+if (-not $oidc -and (Get-Command vercel -ErrorAction SilentlyContinue)) {
     Write-Host "Asking the Vercel CLI for a short-lived OIDC token for $Project..."
     try {
         $raw = (& vercel project token $Project --json 2>$null) -join "`n"
-        $token = ($raw | ConvertFrom-Json -ErrorAction Stop).token
-        if (-not [string]::IsNullOrWhiteSpace($token)) { $env:VERCEL_OIDC_TOKEN = $token.Trim() }
+        $minted = ($raw | ConvertFrom-Json -ErrorAction Stop).token
+        if (Test-OidcToken $minted) { $oidc = $minted }
+        else { Write-Host 'The Vercel CLI returned a token that is missing or already expired.' }
     }
     catch { Write-Host "The Vercel CLI did not return a token: $($_.Exception.Message)" }
 }
-if ([string]::IsNullOrWhiteSpace($env:VERCEL_OIDC_TOKEN)) {
-    # Only reachable when the CLI is missing or not signed in: a pasted read-write token still works.
+
+$credential = 'the platform OIDC token'
+if ($oidc) {
+    $env:VERCEL_OIDC_TOKEN = $oidc
+}
+else {
+    # Only reachable when no valid OIDC token can be had: a pasted read-write token still works.
+    Remove-Item Env:VERCEL_OIDC_TOKEN -ErrorAction SilentlyContinue
     $staticToken = Read-EnvValue 'BLOB_READ_WRITE_TOKEN'
     if (-not [string]::IsNullOrWhiteSpace($staticToken)) {
         $env:BLOB_READ_WRITE_TOKEN = $staticToken
@@ -63,14 +91,21 @@ if ([string]::IsNullOrWhiteSpace($env:BLOB_STORE_ID) -and [string]::IsNullOrWhit
 $dll = Join-Path $PSScriptRoot "bin/$Configuration/net10.0/CovenantMedia.dll"
 if (-not (Test-Path $dll)) { throw "Build first: dotnet build -c $Configuration" }
 
-$folders = @(
-    @{ Path = 'App_Data/Gallery'; Prefix = 'gallery/' },
-    @{ Path = 'App_Data/recordings'; Prefix = 'recordings/' },
-    @{ Path = 'wwwroot/images/messages'; Prefix = 'messages/' }
+# Not $folders: PowerShell variable names are case-insensitive, so that would collide with the -Folders parameter.
+$targets = @(
+    @{ Key = 'gallery'; Path = 'App_Data/Gallery'; Prefix = 'gallery/' },
+    @{ Key = 'recordings'; Path = 'App_Data/recordings'; Prefix = 'recordings/' },
+    @{ Key = 'posters'; Path = 'wwwroot/images/messages'; Prefix = 'messages/' }
 )
 
+$wanted = @($Folders.Split(',') | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+$known = @($targets | ForEach-Object { $_.Key })
+$unknown = @($wanted | Where-Object { $known -notcontains $_ })
+if ($unknown.Count) { throw "Unknown folder(s): $($unknown -join ', '). Use $($known -join ', ')." }
+
 Write-Host "Uploading with $credential."
-foreach ($folder in $folders) {
+foreach ($folder in $targets) {
+    if ($wanted -notcontains $folder.Key) { continue }
     $full = Join-Path $PSScriptRoot $folder.Path
     if (-not (Test-Path $full)) { Write-Host "skip $($folder.Path) (not present)"; continue }
     Write-Host "uploading $($folder.Path) -> $($folder.Prefix)"
