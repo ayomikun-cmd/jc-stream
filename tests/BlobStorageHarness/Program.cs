@@ -108,12 +108,18 @@ var head = api.LastCall(HttpMethod.Head);
 Check("exists checks the public url, not the api", head?.Url == "https://stubstore.public.blob.vercel-storage.com/gallery/photo-1.webp", "got: " + head?.Url);
 Check("exists does not leak the token to the public url", head?.Headers.ContainsKey("Authorization") == false);
 
+var readsBefore = api.DisposedBodies;
 await using (var read = await store.OpenAsync("gallery/photo-1.webp"))
 {
     using var buffer = new MemoryStream();
     if (read is not null) await read.CopyToAsync(buffer);
     Check("read returns the uploaded bytes unchanged", buffer.ToArray().SequenceEqual(bytes));
 }
+// A poster or gallery photo is a plain whole-file read, not a range: its connection to the store must go when the
+// caller closes the stream, or every such read leaks one.
+Check("a whole-file read disposes its response when the stream is closed",
+    api.LastBody?.Disposed == true && api.DisposedBodies == readsBefore + 1,
+    $"body disposed={api.LastBody?.Disposed}, count {readsBefore}->{api.DisposedBodies}");
 var get = api.LastCall(HttpMethod.Get);
 Check("read fetches the public url with no query string",
     get?.Url == "https://stubstore.public.blob.vercel-storage.com/gallery/photo-1.webp", "got: " + get?.Url);

@@ -344,9 +344,11 @@ public sealed class VercelBlobStorage(
             logger.LogWarning("Blob {Key} could not be read ({Status}).", key, (int)response.StatusCode);
             return null;
         }
-        return await response.Content.ReadAsStreamAsync(token);
+        var content = await response.Content.ReadAsStreamAsync(token);
+        // The body is handed back wrapped: disposing the stream the caller gets also disposes this response, so a
+        // poster or gallery photo read never leaves its connection to the store open.
+        return new ResponseStream(content, response);
     }
-
     public async Task<MediaSlice?> OpenRangeAsync(string key, long start, long length, CancellationToken token = default)
     {
         var url = await BlobUrlAsync(MediaKeys.Normalize(key), token);
@@ -391,7 +393,8 @@ public sealed class VercelBlobStorage(
     }
 
     /// <summary>A response body that stops at the slice and takes its HTTP response down with it once the caller
-    /// is finished reading, so a player that seeks away never leaves the connection to the store open.</summary>
+    /// is finished. Used for a byte-range slice, so a player that seeks away never leaves the connection to the
+    /// store open, and for a whole-file read, whose caller closes the stream when it has sent the bytes.</summary>
     private sealed class ResponseStream(Stream content, HttpResponseMessage response, long? limit = null) : Stream
     {
         private long remaining = limit ?? long.MaxValue;
