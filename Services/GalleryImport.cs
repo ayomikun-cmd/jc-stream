@@ -59,6 +59,14 @@ public static class GalleryImport
                 album.Slug = GallerySlug.Create(album.Title, album.Date, album.Id);
                 db.GalleryAlbums.Add(album);
             }
+            else if (!string.IsNullOrWhiteSpace(spec.Description) &&
+                     !string.Equals(album.Description, spec.Description.Trim(), StringComparison.Ordinal))
+            {
+                // A manifest is the record of the church's own words, so a stale or placeholder description on
+                // the album is replaced with the one it lists. An empty manifest description leaves the album alone.
+                album.Description = spec.Description.Trim();
+                Console.WriteLine($"{title}: description updated.");
+            }
 
             var sortOrder = album.Photos.Count == 0 ? 0 : album.Photos.Max(x => x.SortOrder) + 1;
             var added = 0;
