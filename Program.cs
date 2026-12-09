@@ -206,6 +206,59 @@ if (args.Contains("--move-gallery-photo"))
  Console.WriteLine($"Moved {moved} photo(s) to {target.Title}, now {target.Photos.Count} photo(s).");
  return;
 }
+// Lists every file the gallery folder of the media store holds, so a photo that no page shows can be found.
+if (args.Contains("--list-gallery-store"))
+{
+ using var scope = app.Services.CreateScope();
+ var media = scope.ServiceProvider.GetRequiredService<CovenantMedia.Services.IMediaStorage>();
+ var files = await media.ListAsync(CovenantMedia.Services.MediaKeys.Gallery);
+ foreach (var file in files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase)) Console.WriteLine(file);
+ Console.WriteLine($"{files.Count} file(s) in {CovenantMedia.Services.MediaKeys.Gallery}");
+ return;
+}
+// Finds the files in the gallery folder of the store that no album lists, which are usually a second copy of a
+// photo that was uploaded twice. Without --apply it only prints them.
+if (args.Contains("--sweep-gallery-store"))
+{
+ using var scope = app.Services.CreateScope();
+ var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+ var media = scope.ServiceProvider.GetRequiredService<CovenantMedia.Services.IMediaStorage>();
+ var referenced = (await db.GalleryPhotos.AsNoTracking().Select(x => x.File).ToListAsync())
+  .Select(name => Path.GetFileName(name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+ var unused = (await media.ListAsync(CovenantMedia.Services.MediaKeys.Gallery))
+  .Select(name => Path.GetFileName(name))
+  .Where(name => name.Length > 0 && !referenced.Contains(name))
+  .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+  .ToList();
+ foreach (var name in unused) Console.WriteLine(name);
+ Console.WriteLine($"{unused.Count} gallery file(s) that no album lists.");
+ if (unused.Count > 0 && args.Contains("--apply"))
+ {
+  foreach (var name in unused) await media.DeleteAsync(CovenantMedia.Services.MediaKeys.Gallery + name);
+  Console.WriteLine($"Deleted {unused.Count} file(s) from the store.");
+ }
+ return;
+}
+// Removes an album the church no longer wants, with its photos and their files in the store. The command asks
+// for the album title, prints what it will remove, and does nothing when the title matches no album.
+if (args.Contains("--delete-gallery-album"))
+{
+ var position = Array.IndexOf(args, "--delete-gallery-album");
+ if (position + 1 >= args.Length) throw new ArgumentException("An album title is required.");
+ var title = args[position + 1].Trim();
+ using var scope = app.Services.CreateScope();
+ var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+ var store = scope.ServiceProvider.GetRequiredService<CovenantMedia.Services.GalleryStore>();
+ var album = await db.GalleryAlbums.Include(x => x.Photos).SingleOrDefaultAsync(x => x.Title == title)
+  ?? throw new InvalidOperationException($"No album is titled {title}.");
+ var photos = album.Photos.ToList();
+ foreach (var photo in photos) await store.DeletePhotoAsync(photo);
+ db.GalleryPhotos.RemoveRange(photos);
+ db.GalleryAlbums.Remove(album);
+ await db.SaveChangesAsync();
+ Console.WriteLine($"Deleted \"{album.Title}\" ({album.Published switch { true => "published", false => "draft" }}) with {photos.Count} photo(s) and their files.");
+ return;
+}
 // Writes the albums in the database out as a manifest, so an edit made in Admin can become the record that a
 // restore or another machine uses.
 if (args.Contains("--export-gallery-manifest"))

@@ -22,7 +22,8 @@
   @for(var i=0;i<total;i++)
   {
    var photo=Model.Photos[i];
-   var alt=string.IsNullOrWhiteSpace(photo.AltText)?$"{Model.Title}, photo {i+1} of {total}":photo.AltText;
+   // A photo with no text of its own still says what it shows: the album, the day and its place in the set.
+   var alt=string.IsNullOrWhiteSpace(photo.AltText)?$"{Model.Title}, {date}, photo {i+1} of {total}":photo.AltText;
    <button type="button" class="gallery-photo-button" data-full="@Url.Action("Photo","Gallery",new{id=photo.Id})" data-alt="@alt" data-caption="@photo.Caption" aria-label="Open photo @(i+1) of @total">
     <span class="gallery-photo-frame"><img src="@Url.Action("Photo","Gallery",new{id=photo.Id})" alt="@alt" loading="lazy"/></span>
     @if(!string.IsNullOrWhiteSpace(photo.Caption)){<span class="gallery-photo-caption">@photo.Caption</span>}

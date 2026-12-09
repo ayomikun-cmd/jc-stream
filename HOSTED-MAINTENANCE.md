@@ -39,6 +39,17 @@ Most content changes need no deployment. Use the admin pages, or run a command w
   made in Admin becomes the record a restore uses. The file must not exist yet.
 - `--move-gallery-photo <files> <album title>` moves photos the store already holds to another album. The
   file list is comma-separated, so one command moves a whole album.
+- `--delete-gallery-album <album title>` removes an album, its photos and their files in the store.
+- `--list-gallery-store` lists every file in the gallery folder of the store.
+- `--sweep-gallery-store` lists the files no album lists; add `--apply` to delete them.
+
+## A gallery photo with no file
+
+Five Family Weekend photos exist nowhere: the 6 December backup stopped in the middle, and the retired host
+no longer answers. Their names are `fdc28cadeb5645d6a5595b48fe21217f.jpg`,
+`e6d900f3a61a43b29e7e80d3ad63cbf1.jpg`, `e819227df18a4a59829442ec5fdcd419.jpg`,
+`e97880e9fb1d41a7afd9abdd4f448301.jpg` and `f77bc7caf3b74180a3fb8ed20eb080dc.jpg`. Nothing can bring them
+back; ask the media team for the same pictures from a phone and upload them to the Family Weekend album.
 - `--add-service`, `--set-theme`, `--export-content`, `--import-content`.
 
 ## Backups
