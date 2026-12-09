@@ -33,6 +33,17 @@
     <PackageReference Include="WebPush" Version="1.0.13" />
   </ItemGroup>
 
+  <!-- Replay posters live in the media store, never in the repository. Static files answer before the
+       /images/messages/{file} route, so a picture left under wwwroot/images/messages would be served first and a
+       poster replaced in the store would never show. Fail the build and the publish instead of shipping it. -->
+  <Target Name="FailOnCommittedPoster" BeforeTargets="PrepareForBuild">
+    <ItemGroup>
+      <CommittedPoster Include="wwwroot/images/messages/**/*" Exclude="wwwroot/images/messages/**/.gitkeep" />
+    </ItemGroup>
+    <Error Condition="'@(CommittedPoster)' != ''"
+           Text="Replay posters must not be committed. These files are under wwwroot/images/messages: @(CommittedPoster->'%(RecursiveDir)%(Filename)%(Extension)', ', '). The site reads posters from the media store, and a file here would be served first and hide the stored poster. Delete the file and keep the picture in the store." />
+  </Target>
+
   <!-- SkiaSharp loads a native library from runtimes/win-x64/native, and the deploy uploads the app root
        rather than the runtimes tree. The host aborts large raw DLL uploads, so the library is published as
        skia-native.zip and unpacked into App_Data at start-up (see Infrastructure/NativeSkiaLibrary.cs). -->

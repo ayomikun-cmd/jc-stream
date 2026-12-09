@@ -25,6 +25,11 @@ JC-Media */
 # ── sermon audio: large media, uploaded to the host separately ──────────────
 App_Data/recordings/
 
+# ── replay posters: kept in the media store, never in the repository ────────
+# A file here would be served by static files before the /images/messages route and
+# would hide the poster in the store. The build fails if one exists (CovenantMedia.csproj).
+wwwroot/images/messages/
+
 # ── photos: already on the host, source control carries code only ───────────
 App_Data/Gallery/
 # Photos collected from Facebook/Instagram and waiting for review
