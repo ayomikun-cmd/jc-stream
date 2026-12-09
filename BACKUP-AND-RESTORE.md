@@ -29,8 +29,12 @@ The zip contains:
 | `content.json` | Every table: services and transcripts, speakers, series, gallery albums and photos, pastoral notes, testimonies, care requests, events, giving accounts, ministries, bulletins, subscribers, theme, settings. |
 | `App_Data/recordings/` | Uploaded sermon MP3s. |
 | `App_Data/Gallery/` | Gallery photos (uploaded ones, after WebP optimisation). |
-| `wwwroot/images/messages/` | Replay posters. |
+| `wwwroot/images/messages/` | Replay posters (copied from the media store). |
 | `manifest.json` | When it was made and how many rows and files it holds. |
+
+Replay posters are kept only in the media store: Vercel Blob in production. No poster file is committed
+under `wwwroot/images/messages`, and `/images/messages/{file}` always reads the store, so a poster that
+is replaced there shows straight away.
 
 **Keep it private.** It contains drafts, transcripts and people's prayer and care requests. Never put it
 in the repository (the `backups/` folder is ignored) and never share a link to it.

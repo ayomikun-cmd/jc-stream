@@ -92,7 +92,7 @@ public class ReplaysController(MediaDbContext db, ReplayMetadataFetcher fetcher,
             // A host that makes wwwroot read-only must not stop the replay from being attached.
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                posterProblem = "the poster image could not be written to wwwroot/images/messages on the host.";
+                posterProblem = "the poster image could not be written to the media store.";
             }
             if (poster is null && posterProblem is null) posterProblem = "the poster image was not a usable JPEG, PNG or WebP.";
         }

@@ -356,7 +356,8 @@ app.MapGet("/recordings/{file}", async (string file, HttpContext http, CovenantM
  catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested) { }
  return Results.Empty;
 });
-// Replay posters are stored off the container's disk; committed /images files are still served as static files.
+// Replay posters live only in the media store. No poster is committed under wwwroot/images/messages, so a
+// replaced poster in the store always shows and an old committed copy can never win as a static file.
 app.MapGet("/images/messages/{file}", async (string file, CovenantMedia.Services.RecordingPosterStore posters) =>
 {
  var stream = await posters.OpenAsync(file);
