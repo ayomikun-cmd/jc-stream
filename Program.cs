@@ -165,6 +165,39 @@ if (args.Contains("--adopt-gallery"))
  await CovenantMedia.Services.GalleryImport.AdoptAsync(db, media, args[position + 1]);
  return;
 }
+// Moves a photo the store already holds from one album to another, for a picture a draft album kept and the
+// church now wants in the album it shows. No file is copied: both albums read the same store file.
+if (args.Contains("--move-gallery-photo"))
+{
+ var position = Array.IndexOf(args, "--move-gallery-photo");
+ if (position + 2 >= args.Length) throw new ArgumentException("A photo file name and a destination album title are required.");
+ var name = Path.GetFileName(args[position + 1].Replace('\\', '/').Trim());
+ var title = args[position + 2].Trim();
+ using var scope = app.Services.CreateScope();
+ var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+ // The gallery holds a few hundred rows at most, so matching the name in memory is simpler than a path query.
+ var photos = await db.GalleryPhotos.Include(x => x.Album).ToListAsync();
+ var photo = photos.FirstOrDefault(x => string.Equals(Path.GetFileName(x.File), name, StringComparison.OrdinalIgnoreCase))
+  ?? throw new InvalidOperationException($"No album lists a photo named {name}.");
+ var target = await db.GalleryAlbums.Include(x => x.Photos).SingleOrDefaultAsync(x => x.Title == title)
+  ?? throw new InvalidOperationException($"No album is titled {title}.");
+ var from = photo.Album;
+ if (photo.AlbumId == target.Id)
+ {
+  Console.WriteLine($"{name} is already in {target.Title}.");
+  return;
+ }
+ // A cover must point at a photo the album keeps, or the album card shows nothing.
+ if (from is not null && from.CoverPhotoId == photo.Id)
+  from.CoverPhotoId = photos.Where(x => x.AlbumId == from.Id && x.Id != photo.Id)
+   .OrderBy(x => x.SortOrder).Select(x => x.Id).FirstOrDefault();
+ photo.AlbumId = target.Id;
+ photo.SortOrder = target.Photos.Count == 0 ? 0 : target.Photos.Max(x => x.SortOrder) + 1;
+ if (string.IsNullOrWhiteSpace(target.CoverPhotoId)) target.CoverPhotoId = photo.Id;
+ await db.SaveChangesAsync();
+ Console.WriteLine($"Moved {name} from {from?.Title ?? "no album"} to {target.Title}, now {target.Photos.Count} photo(s).");
+ return;
+}
 // Adds a service and its replay link from the command line, for a Sunday the media team has not entered yet.
 if (args.Contains("--add-service"))
 {

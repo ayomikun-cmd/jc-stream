@@ -31,7 +31,9 @@ Most content changes need no deployment. Use the admin pages, or run a command w
 
 - `--upload-media <folder> gallery/` (or `messages/`, `recordings/`) puts files that are already on this
   machine into the store.
-- `--adopt-gallery <manifest>` puts store photos into gallery albums.
+- `--adopt-gallery <manifest>` puts store photos into gallery albums, and updates an album's description
+  when the manifest has different text.
+- `--move-gallery-photo <file> <album title>` moves a photo the store already holds to another album.
 - `--add-service`, `--set-theme`, `--export-content`, `--import-content`.
 
 ## Backups
