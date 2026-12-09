@@ -177,6 +177,36 @@
         "gallery/a20220213e96425e968ed485ef14ed0b.png",
         "gallery/c630975356d54b85ac1d5de2c72a1ddb.png"
       ]
+    },
+    {
+      "title": "Our Church",
+      "date": "2026-10-12",
+      "description": "A look around RCCG Jesus Covenant, The Hall of Miracles, in Bodija, Ibadan—from the entrance and church signage to the building and grounds.",
+      "published": true,
+      "files": [
+        "gallery/church-entrance-2026.jpg",
+        "gallery/church-sign-2026.jpg",
+        "gallery/church-building-2026.jpg",
+        "gallery/church-sign-services-2026.jpg",
+        "gallery/church-side-2026.jpg",
+        "gallery/church-entrance-arrival-2026.jpg",
+        "gallery/church-grounds-2026.jpg",
+        "gallery/church-main-gate-2026.jpg"
+      ]
+    },
+    {
+      "title": "Our church family",
+      "date": "2026-12-06",
+      "description": "",
+      "published": true,
+      "files": [
+        "gallery/worship.jpg",
+        "gallery/congregation-wide.webp",
+        "gallery/congregation-joy.webp",
+        "gallery/church-altar.webp",
+        "gallery/church-thanksgiving.webp",
+        "gallery/congregation-fellowship.webp"
+      ]
     }
   ]
 }
