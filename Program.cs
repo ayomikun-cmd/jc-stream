@@ -165,37 +165,56 @@ if (args.Contains("--adopt-gallery"))
  await CovenantMedia.Services.GalleryImport.AdoptAsync(db, media, args[position + 1]);
  return;
 }
-// Moves a photo the store already holds from one album to another, for a picture a draft album kept and the
-// church now wants in the album it shows. No file is copied: both albums read the same store file.
+// Moves photos the store already holds from one album to another, for pictures a draft album kept and the
+// church now wants in the album it shows. No file is copied: both albums read the same store file. The file
+// argument takes a comma-separated list, so one run moves a whole album.
 if (args.Contains("--move-gallery-photo"))
 {
  var position = Array.IndexOf(args, "--move-gallery-photo");
- if (position + 2 >= args.Length) throw new ArgumentException("A photo file name and a destination album title are required.");
- var name = Path.GetFileName(args[position + 1].Replace('\\', '/').Trim());
+ if (position + 2 >= args.Length) throw new ArgumentException("Photo file names and a destination album title are required.");
+ var names = args[position + 1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+  .Select(x => Path.GetFileName(x.Replace('\\', '/'))).ToList();
+ if (names.Count == 0) throw new ArgumentException("Photo file names and a destination album title are required.");
  var title = args[position + 2].Trim();
  using var scope = app.Services.CreateScope();
  var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
  // The gallery holds a few hundred rows at most, so matching the name in memory is simpler than a path query.
  var photos = await db.GalleryPhotos.Include(x => x.Album).ToListAsync();
- var photo = photos.FirstOrDefault(x => string.Equals(Path.GetFileName(x.File), name, StringComparison.OrdinalIgnoreCase))
-  ?? throw new InvalidOperationException($"No album lists a photo named {name}.");
  var target = await db.GalleryAlbums.Include(x => x.Photos).SingleOrDefaultAsync(x => x.Title == title)
   ?? throw new InvalidOperationException($"No album is titled {title}.");
- var from = photo.Album;
- if (photo.AlbumId == target.Id)
+ var moved = 0;
+ foreach (var name in names)
  {
-  Console.WriteLine($"{name} is already in {target.Title}.");
-  return;
+  var photo = photos.FirstOrDefault(x => string.Equals(Path.GetFileName(x.File), name, StringComparison.OrdinalIgnoreCase))
+   ?? throw new InvalidOperationException($"No album lists a photo named {name}.");
+  if (photo.AlbumId == target.Id)
+  {
+   Console.WriteLine($"{name} is already in {target.Title}.");
+   continue;
+  }
+  var from = photo.Album;
+  // A cover must point at a photo the album keeps, or the album card shows nothing.
+  if (from is not null && from.CoverPhotoId == photo.Id)
+   from.CoverPhotoId = photos.Where(x => x.AlbumId == from.Id && x.Id != photo.Id)
+    .OrderBy(x => x.SortOrder).Select(x => x.Id).FirstOrDefault();
+  photo.AlbumId = target.Id;
+  photo.SortOrder = target.Photos.Count == 0 ? 0 : target.Photos.Max(x => x.SortOrder) + 1;
+  if (string.IsNullOrWhiteSpace(target.CoverPhotoId)) target.CoverPhotoId = photo.Id;
+  moved++;
  }
- // A cover must point at a photo the album keeps, or the album card shows nothing.
- if (from is not null && from.CoverPhotoId == photo.Id)
-  from.CoverPhotoId = photos.Where(x => x.AlbumId == from.Id && x.Id != photo.Id)
-   .OrderBy(x => x.SortOrder).Select(x => x.Id).FirstOrDefault();
- photo.AlbumId = target.Id;
- photo.SortOrder = target.Photos.Count == 0 ? 0 : target.Photos.Max(x => x.SortOrder) + 1;
- if (string.IsNullOrWhiteSpace(target.CoverPhotoId)) target.CoverPhotoId = photo.Id;
  await db.SaveChangesAsync();
- Console.WriteLine($"Moved {name} from {from?.Title ?? "no album"} to {target.Title}, now {target.Photos.Count} photo(s).");
+ Console.WriteLine($"Moved {moved} photo(s) to {target.Title}, now {target.Photos.Count} photo(s).");
+ return;
+}
+// Writes the albums in the database out as a manifest, so an edit made in Admin can become the record that a
+// restore or another machine uses.
+if (args.Contains("--export-gallery-manifest"))
+{
+ var position = Array.IndexOf(args, "--export-gallery-manifest");
+ if (position + 1 >= args.Length) throw new ArgumentException("A manifest file path is required.");
+ using var scope = app.Services.CreateScope();
+ var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+ await CovenantMedia.Services.GalleryImport.ExportAsync(db, args[position + 1]);
  return;
 }
 // Adds a service and its replay link from the command line, for a Sunday the media team has not entered yet.
@@ -357,6 +376,26 @@ app.Use(async (context, next) =>
  {
   context.Response.StatusCode = StatusCodes.Status308PermanentRedirect;
   context.Response.Headers.Location = $"https://{canonicalHost}{context.Request.PathBase}{context.Request.Path}{context.Request.QueryString}";
+  return;
+ }
+ await next();
+});
+// An album keeps the address it was given when it was created, so a corrected slug needs its old address to
+// keep working: links, bookmarks and search results point at the old one. Add a line per retired album slug.
+var retiredGallerySlugs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+{
+ ["our-church-seed"] = "our-church",
+ ["our-church-family-2026-12-06-church-f"] = "our-church-family-2026-10-04"
+};
+app.Use(async (context, next) =>
+{
+ const string albumPrefix = "/Gallery/Album/";
+ var path = context.Request.Path.Value;
+ if (path is not null && path.StartsWith(albumPrefix, StringComparison.OrdinalIgnoreCase) &&
+  retiredGallerySlugs.TryGetValue(path[albumPrefix.Length..].TrimEnd('/'), out var currentSlug))
+ {
+  context.Response.StatusCode = StatusCodes.Status301MovedPermanently;
+  context.Response.Headers.Location = albumPrefix + currentSlug;
   return;
  }
  await next();

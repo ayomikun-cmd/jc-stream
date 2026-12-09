@@ -66,17 +66,28 @@ Run it at least monthly, and straight after a big upload (a convention, a thanks
    folder* rebuilds entries from the files on disk. Then open **Replays** and re-attach any sermon audio
    the panel flags.
 
+`App_Data/gallery-albums.json` is the gallery manifest: it lists each album's date, description, visibility
+and photos, so a restore can rebuild the gallery. It is only a record, not the live gallery. After edits in
+**Admin → Gallery**, refresh it so the file matches the site:
+
+```powershell
+dotnet .\CovenantMedia.dll --export-gallery-manifest .\App_Data\gallery-albums.json
+```
+
+The command refuses to overwrite a file, so write to a new name and replace the old one when it looks right.
+
 ## Uptime
 
 `/health` answers `200` when the app runs, the database is reachable and the schema is current, and `503`
 otherwise. Two layers are worth having:
 
 - **On this PC:** `scripts\uptime-check.ps1` writes one line per check to `scripts\uptime.log` and exits
-  non-zero when the site is unhealthy. Schedule it once:
+  non-zero when the site is unhealthy. `scripts\schedule-tasks.ps1` creates the two tasks for you: the
+  health check every 15 minutes, and `scripts\backup-scheduled.ps1` for a full backup every Sunday at
+  06:00. It needs no administrator rights and can be run again safely.
 
   ```powershell
-  schtasks /Create /SC MINUTE /MO 15 /TN "JC Stream uptime" ^
-    /TR "powershell -ExecutionPolicy Bypass -File \"C:\Users\HP\OneDrive\Desktop\JC Stream\scripts\uptime-check.ps1\"" /F
+  powershell -ExecutionPolicy Bypass -File .\scripts\schedule-tasks.ps1
   ```
 
   Task Scheduler can email or notify on a non-zero exit.

@@ -31,9 +31,14 @@ Most content changes need no deployment. Use the admin pages, or run a command w
 
 - `--upload-media <folder> gallery/` (or `messages/`, `recordings/`) puts files that are already on this
   machine into the store.
-- `--adopt-gallery <manifest>` puts store photos into gallery albums, and updates an album's description
-  when the manifest has different text.
-- `--move-gallery-photo <file> <album title>` moves a photo the store already holds to another album.
+- `--adopt-gallery <manifest>` puts store photos into gallery albums. The manifest owns each album's date,
+  description, visibility and address, so a different value in the manifest replaces the one on the album.
+  Photos are never removed. A corrected address needs a redirect for the old one: add a line to the retired
+  album slugs in `Program.cs`.
+- `--export-gallery-manifest <file>` writes the albums in the database back out as a manifest, so an edit
+  made in Admin becomes the record a restore uses. The file must not exist yet.
+- `--move-gallery-photo <files> <album title>` moves photos the store already holds to another album. The
+  file list is comma-separated, so one command moves a whole album.
 - `--add-service`, `--set-theme`, `--export-content`, `--import-content`.
 
 ## Backups
@@ -69,6 +74,8 @@ use.
 ## Files in this folder
 
 - `backup.ps1` — downloads the full backup zip to `backups/`.
+- `scripts/backup-scheduled.ps1` — the same backup, reading the sign-in itself, for Task Scheduler.
+- `scripts/schedule-tasks.ps1` — creates the weekly backup and 15-minute health check tasks.
 - `upload-media.ps1` — sends local media files to the Blob store.
 - `scripts/uptime-check.ps1` — checks `/health` and writes one line to a log.
 - `Start-JCStream.ps1`, `start-local.ps1` — run the site on this machine.

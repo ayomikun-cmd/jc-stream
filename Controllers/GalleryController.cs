@@ -9,7 +9,7 @@ public class GalleryController(MediaDbContext db, GalleryStore store) : Controll
 {
  private const string ChurchAlbumId = "our-church";
  // The seed album is unpublished; the public "our-church" URL belongs to the imported album.
- private const string ChurchAlbumSlug = "our-church-seed";
+ private const string ChurchAlbumSlug = "our-church";
  private static readonly (string Id, string File, string Caption, string Alt)[] ChurchPhotos =
  [
   ("church-entrance", "church-entrance-2026.jpg", "The entrance to Jesus Covenant.", "The entrance gate and church sign at RCCG Jesus Covenant."),
