@@ -164,6 +164,19 @@
         "gallery/28ac95ff15154f0b962bccde3219ffa0.jpg",
         "gallery/43fb99a3b88e4480be966f5262acb736.jpg"
       ]
+    },
+    {
+      "title": "Thanksgiving Service — unpublished photos",
+      "date": "2026-10-04",
+      "description": "Photos from the Thanksgiving service on the first Sunday in October 2026 that were kept as a draft.",
+      "published": false,
+      "files": [
+        "gallery/00bb55875f5a4e93aa526e57d54d3f4d.jpg",
+        "gallery/2ddb329ddd6e4dccae5e2c9143c148ce.png",
+        "gallery/8bd21d3c0f5a4f5881245c1addf8ae74.png",
+        "gallery/a20220213e96425e968ed485ef14ed0b.png",
+        "gallery/c630975356d54b85ac1d5de2c72a1ddb.png"
+      ]
     }
   ]
 }
