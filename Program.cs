@@ -81,7 +81,9 @@ if (args.Contains("--export-content") || args.Contains("--import-content"))
  using var scope = app.Services.CreateScope();
  var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
  if(command == "--export-content") await ContentBackup.ExportAsync(db, args[position+1]);
- else await ContentBackup.ImportAsync(db, args[position+1]);
+ // The import gets the store and the web root so restored gallery photos point at files that really exist.
+ else await ContentBackup.ImportAsync(db, args[position+1],
+  scope.ServiceProvider.GetRequiredService<CovenantMedia.Services.IMediaStorage>(), app.Environment);
  return;
 }
 // Pushes files that already exist on this machine (an old backup's media folders) into the configured store.

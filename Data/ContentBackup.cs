@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CovenantMedia.Models;
+using CovenantMedia.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace CovenantMedia.Data;
@@ -68,7 +69,8 @@ public static class ContentBackup
   await JsonSerializer.SerializeAsync(file, data);
  }
 
- public static async Task ImportAsync(MediaDbContext db, string path)
+ public static async Task ImportAsync(MediaDbContext db, string path, IMediaStorage? storage = null,
+  IWebHostEnvironment? environment = null)
  {
   await using var file = File.OpenRead(path);
   var data = await JsonSerializer.DeserializeAsync<Snapshot>(file) ?? throw new InvalidDataException("Empty backup.");
@@ -105,6 +107,9 @@ public static class ContentBackup
   // Gallery albums and pastoral notes keep their own string ids, so they restore as they were.
   if (data.GalleryAlbums is { Count: > 0 } albums && !await db.GalleryAlbums.AnyAsync())
   {
+   // An older backup names the pictures it kept in wwwroot/images and marks them as shipped. Point every photo
+   // at a file that is really in the store, so a restore never leaves pictures that cannot be opened.
+   if (storage is not null) await MatchGalleryFilesAsync(albums, storage, environment);
    foreach (var album in albums)
    {
     album.Photos ??= [];
@@ -226,6 +231,74 @@ public static class ContentBackup
 
   await db.SaveChangesAsync();
   return (events, giving, ministries, pastors);
+ }
+
+ /// <summary>
+ /// Points every restored gallery photo at a file in the store. A backup made before the gallery moved to the
+ /// store names pictures such as worship.jpg and marks them as shipped; the store now holds the same picture,
+ /// often as WebP under the same base name. The picture is matched by name first, then by base name, and a file
+ /// that only exists in wwwroot/images on this machine is copied into the store. A photo with no file anywhere
+ /// is reported, and its shipped flag is cleared so nothing tries to read a file from the deploy.
+ /// </summary>
+ private static async Task MatchGalleryFilesAsync(List<GalleryAlbum> albums, IMediaStorage storage,
+  IWebHostEnvironment? environment)
+ {
+  var stored = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+  var byBaseName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+  foreach (var file in await storage.ListAsync(MediaKeys.Gallery))
+  {
+   var name = Path.GetFileName(file);
+   if (name.Length == 0) continue;
+   stored.TryAdd(name, name);
+   byBaseName.TryAdd(Path.GetFileNameWithoutExtension(name), name);
+  }
+
+  var matched = 0;
+  var renamed = 0;
+  var copied = 0;
+  var unmatched = 0;
+  foreach (var photo in albums.SelectMany(album => album.Photos ?? []))
+  {
+   var name = Path.GetFileName((photo.File ?? "").Replace('\\', '/'));
+   var match = stored.GetValueOrDefault(name);
+   if (match is null && byBaseName.TryGetValue(Path.GetFileNameWithoutExtension(name), out var sameName)) match = sameName;
+   if (match is null && environment is not null)
+   {
+    match = await CopyFromWebRootAsync(name, storage, environment);
+    if (match is not null) copied++;
+   }
+   if (match is null)
+   {
+    unmatched++;
+    Console.WriteLine($"Gallery photo {name} has no file in the store or in wwwroot/images; its album will show a gap.");
+   }
+   else
+   {
+    if (!string.Equals(photo.File, match, StringComparison.Ordinal)) renamed++;
+    matched++;
+    photo.File = match;
+   }
+   // Nothing reads from wwwroot any more, so the flag must never send a reader there.
+   photo.Seed = false;
+  }
+  Console.WriteLine($"Gallery restore: {matched} of {albums.Sum(a => a.Photos?.Count ?? 0)} photo(s) matched to the {stored.Count} file(s) in the store ({renamed} renamed, {copied} copied from wwwroot/images), {unmatched} with no file.");
+ }
+
+ /// <summary>Copies one of the site's own pictures from wwwroot/images into the store and returns its stored name.</summary>
+ private static async Task<string?> CopyFromWebRootAsync(string name, IMediaStorage storage, IWebHostEnvironment environment)
+ {
+  if (name.Length == 0) return null;
+  var images = Path.Combine(environment.WebRootPath, "images");
+  var source = new[]
+  {
+   Path.Combine(images, name),
+   Path.Combine(images, Path.GetFileNameWithoutExtension(name) + ".webp")
+  }.FirstOrDefault(File.Exists);
+  if (source is null) return null;
+  var storedName = Path.GetFileName(source);
+  await using var picture = File.OpenRead(source);
+  await storage.PutStreamAsync(MediaKeys.Gallery + storedName, picture, MediaKeys.ContentType(storedName));
+  return storedName;
  }
 
  /// <summary>One unusable row is reported and skipped; it must not cost the other categories their restore.</summary>

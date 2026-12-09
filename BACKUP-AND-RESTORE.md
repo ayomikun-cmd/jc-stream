@@ -55,6 +55,11 @@ Run it at least monthly, and straight after a big upload (a convention, a thanks
    their photos, and pastoral notes. It refuses to run against a database that already has content, so
    empty it first. Other tables (testimonies, requests, events, settings) are in `content.json` as a
    reference and must be re-entered if no SQL backup exists.
+
+   Gallery photos are pointed at files that really exist in the media store. An older backup names
+   pictures such as `worship.jpg` that used to sit in `wwwroot/images`; the import finds the same picture
+   in the store (a WebP under the same name counts), and copies it from `wwwroot/images` when it is only
+   there. Any photo with no file anywhere is listed on screen, because its album page will show a gap.
 3. **Files.** Copy the zip's `App_Data/recordings`, `App_Data/Gallery` and `wwwroot/images/messages`
    folders back to the same paths on the hosting account.
 4. **Gallery entries missing** after a restore: `/Admin/Gallery` → *Recover photos from the gallery
