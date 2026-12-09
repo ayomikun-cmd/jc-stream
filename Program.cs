@@ -118,6 +118,39 @@ if (args.Contains("--import-extras"))
  foreach (var note in report.Notes) Console.WriteLine("  " + note);
  return;
 }
+// Moves gallery photos that still read their bytes from wwwroot/images into the store, so the gallery no
+// longer depends on files baked into a deploy. A photo already in the store is left alone, so a second run
+// reports nothing to move.
+if (args.Contains("--store-gallery-photos"))
+{
+ using var scope = app.Services.CreateScope();
+ var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+ var media = scope.ServiceProvider.GetRequiredService<CovenantMedia.Services.IMediaStorage>();
+ var photos = await db.GalleryPhotos.Where(x => x.Seed).ToListAsync();
+ var moved = 0;
+ foreach (var photo in photos)
+ {
+  var name = Path.GetFileName(photo.File);
+  // The site already served the WebP copy of some of these, so that smaller file is the one to keep.
+  var webp = Path.Combine(app.Environment.WebRootPath, "images", Path.GetFileNameWithoutExtension(name) + ".webp");
+  var source = File.Exists(webp) ? webp : Path.Combine(app.Environment.WebRootPath, "images", name);
+  if (!File.Exists(source))
+  {
+   Console.WriteLine($"{name}: no picture in wwwroot/images, left as it is.");
+   continue;
+  }
+  var stored = Path.GetFileName(source);
+  await using (var picture = File.OpenRead(source))
+   await media.PutStreamAsync(CovenantMedia.Services.MediaKeys.Gallery + stored, picture, CovenantMedia.Services.MediaKeys.ContentType(stored));
+  photo.File = stored;
+  photo.Seed = false;
+  moved++;
+  Console.WriteLine($"gallery/{stored}");
+ }
+ await db.SaveChangesAsync();
+ Console.WriteLine($"Moved {moved} photo(s) from wwwroot/images to the store ({(media.IsRemote ? "Vercel Blob" : "this machine's disk")}).");
+ return;
+}
 // Wires photos that are already in the store into gallery albums, for a batch uploaded outside the admin or
 // carried over from an older host. Running it twice adds nothing: a file any album lists is skipped.
 if (args.Contains("--adopt-gallery"))

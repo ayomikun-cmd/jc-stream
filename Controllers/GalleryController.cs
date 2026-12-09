@@ -40,7 +40,7 @@ public class GalleryController(MediaDbContext db, GalleryStore store) : Controll
    File = photo.File,
    Caption = photo.Caption,
    AltText = photo.Alt,
-   Seed = true,
+   Seed = false,
    SortOrder = index
   }).ToList()
  };

@@ -3,9 +3,10 @@ using System.Text.Json;
 namespace CovenantMedia.Services;
 
 /// <summary>
-/// Gallery photo files. Uploaded photos live in the media store (Vercel Blob in production, App_Data/Gallery
-/// locally); the photos that ship with the site stay in wwwroot/images. The legacy albums.json catalog is only
-/// read once, on the first start after the move to Postgres, so it is kept as it was.
+/// Gallery photo files. Every photo lives in the media store (Vercel Blob in production, App_Data/Gallery
+/// locally), including the photos that once shipped in wwwroot/images, so the gallery does not depend on files
+/// baked into a deploy. The legacy albums.json catalog is only read once, on the first start after the move to
+/// Postgres, so it is kept as it was.
 /// </summary>
 public class GalleryStore(IWebHostEnvironment environment, IConfiguration configuration, IMediaStorage storage)
 {
@@ -15,7 +16,8 @@ public class GalleryStore(IWebHostEnvironment environment, IConfiguration config
 
  private List<GalleryAlbum> Read()
  {
-  if (!File.Exists(Catalog)) return [new GalleryAlbum { Id="church-family", Title="Our church family", Published=true, Photos=new[]{"worship.jpg","congregation-wide.png","congregation-joy.png","church-altar.png","church-thanksgiving.png","congregation-fellowship.png"}.Select(file=>new GalleryPhoto{Id=Path.GetFileNameWithoutExtension(file), File=file,Seed=true,Caption=SeedCaption(file),AltText=SeedAltText(file)}).ToList() }];
+  // No catalog means no earlier JSON gallery to import; the albums come from the database.
+  if (!File.Exists(Catalog)) return [];
   var albums = JsonSerializer.Deserialize<List<GalleryAlbum>>(File.ReadAllText(Catalog)) ?? [];
   foreach (var photo in albums.SelectMany(album => album.Photos).Where(photo => photo.Seed))
   {
@@ -66,20 +68,13 @@ public class GalleryStore(IWebHostEnvironment environment, IConfiguration config
   finally{gate.Release();}
  }
 
- /// <summary>Where an uploaded photo is stored; seed photos are never stored, they ship with the site.</summary>
+ /// <summary>Where a photo's bytes are stored.</summary>
  public string KeyFor(GalleryPhoto photo) => MediaKeys.Gallery + Path.GetFileName(photo.File);
 
- /// <summary>The photo's bytes and content type: seed photos from wwwroot/images, everything else from the store.</summary>
+ /// <summary>The photo's bytes and content type, always from the media store.</summary>
  public async Task<(Stream Stream, string ContentType)?> OpenPhotoAsync(GalleryPhoto photo, CancellationToken token = default)
  {
   var file = Path.GetFileName(photo.File);
-  if (photo.Seed)
-  {
-   var optimized = Path.Combine(environment.WebRootPath, "images", Path.GetFileNameWithoutExtension(file) + ".webp");
-   var path = File.Exists(optimized) ? optimized : Path.Combine(environment.WebRootPath, "images", file);
-   if (!File.Exists(path)) return null;
-   return (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous),MediaKeys.ContentType(path));
-  }
   var stream = await storage.OpenAsync(KeyFor(photo), token);
   return stream is null ? null : (stream, MediaKeys.ContentType(file));
  }
@@ -96,11 +91,11 @@ public class GalleryStore(IWebHostEnvironment environment, IConfiguration config
   return buffer.ToArray();
  }
 
- public async Task<bool> PhotoExistsAsync(GalleryPhoto photo, CancellationToken token = default) =>
-  photo.Seed ? await Task.FromResult(true) : await storage.ExistsAsync(KeyFor(photo), token);
+ public Task<bool> PhotoExistsAsync(GalleryPhoto photo, CancellationToken token = default) =>
+  storage.ExistsAsync(KeyFor(photo), token);
 
  public Task DeletePhotoAsync(GalleryPhoto photo, CancellationToken token = default) =>
-  photo.Seed ? Task.CompletedTask : storage.DeleteAsync(KeyFor(photo), token);
+  storage.DeleteAsync(KeyFor(photo), token);
 
  /// <summary>Every uploaded photo file name in the store, for recovery and backups.</summary>
  public Task<IReadOnlyList<string>> StoredPhotoFilesAsync(CancellationToken token = default) => storage.ListAsync(MediaKeys.Gallery, token);
