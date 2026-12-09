@@ -11,7 +11,7 @@
 
   Usage
     powershell -ExecutionPolicy Bypass -File .\scripts\uptime-check.ps1
-    powershell -ExecutionPolicy Bypass -File .\scripts\uptime-check.ps1 -SiteUrl https://rccgjc-001-site1.htempurl.com
+    powershell -ExecutionPolicy Bypass -File .\scripts\uptime-check.ps1 -SiteUrl https://jesuscovenant.vercel.app
 
   Create the scheduled task once (adjust the path):
     schtasks /Create /SC MINUTE /MO 15 /TN "JC Stream uptime" ^

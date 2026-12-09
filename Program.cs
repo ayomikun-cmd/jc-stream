@@ -148,6 +148,38 @@ if (args.Contains("--add-service"))
  Console.WriteLine($"Added service {service.Id}: {service.Title} on {service.StartsAtUtc:u} with a {platform} replay.");
  return;
 }
+// Fills in a poster frame for a service that has a replay link but no picture, for a link attached before the
+// site read posters or a fetch that failed that day. A service that already shows a poster is left alone.
+if (args.Contains("--refresh-posters"))
+{
+ using var scope = app.Services.CreateScope();
+ var db = scope.ServiceProvider.GetRequiredService<MediaDbContext>();
+ var fetcher = scope.ServiceProvider.GetRequiredService<CovenantMedia.Services.ReplayMetadataFetcher>();
+ var posters = scope.ServiceProvider.GetRequiredService<CovenantMedia.Services.RecordingPosterStore>();
+ var candidates = await db.Services
+  .Where(x => (x.ThumbnailUrl == null || x.ThumbnailUrl == "") && (x.FacebookRecordingUrl != null || x.YouTubeRecordingUrl != null))
+  .OrderByDescending(x => x.StartsAtUtc).Take(50).ToListAsync();
+ var saved = 0;
+ foreach (var service in candidates)
+ {
+  var link = !string.IsNullOrWhiteSpace(service.YouTubeRecordingUrl) ? service.YouTubeRecordingUrl! : service.FacebookRecordingUrl!;
+  var metadata = await fetcher.FetchAsync(link, CancellationToken.None);
+  var poster = metadata.Poster is { Length: > 0 }
+   ? await posters.SaveAsync(metadata.Poster, metadata.PosterContentType, metadata.Title ?? service.Title)
+   : null;
+  if (poster is null)
+  {
+   Console.WriteLine($"{service.Title}: no poster ({metadata.PosterError ?? metadata.Error ?? "the video has no poster image"})");
+   continue;
+  }
+  service.ThumbnailUrl = poster;
+  await db.SaveChangesAsync();
+  saved++;
+  Console.WriteLine($"{service.Title}: poster saved.");
+ }
+ Console.WriteLine($"Poster saved for {saved} of {candidates.Count} service(s) that had none.");
+ return;
+}
 // Sets the theme of the month without opening the admin, for the hosting environment where there is no shell.
 if (args.Contains("--set-theme"))
 {
@@ -285,7 +317,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 // Vercel calls these on the schedule in vercel.json. They do the work the old in-process timers did.
 CovenantMedia.Infrastructure.CronEndpoints.MapCronEndpoints(app);
-// Anonymous readiness probe, polled by deploy.ps1 and by an uptime monitor. It deliberately exposes no
+// Anonymous readiness probe, polled by scripts/uptime-check.ps1 and by an uptime monitor. It deliberately exposes no
 // exception text, connection string or migration names: only whether the app answers, whether the database
 // is reachable and whether the schema is current. 200 = healthy, 503 = degraded (site up, schema not applied).
 app.MapGet("/health", async (MediaDbContext db, CovenantMedia.Infrastructure.SchemaStatus schema) =>

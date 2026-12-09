@@ -45,7 +45,10 @@ public class ReplayMetadataFetcher(HttpClient http)
         {
             using var response = await http.GetAsync(oembed, cancellationToken);
             if (!response.IsSuccessStatusCode)
-                return new ReplayMetadata { Error = "YouTube did not return details for that link. The video may be private, removed, or not embeddable." };
+                return await YouTubeThumbnailAsync(id, cancellationToken) ?? new ReplayMetadata
+                {
+                    Error = "YouTube did not return details for that link. The video may be private, removed, or not embeddable."
+                };
 
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
             var root = json.RootElement;
@@ -56,8 +59,26 @@ public class ReplayMetadataFetcher(HttpClient http)
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return new ReplayMetadata { Error = "YouTube could not be reached from the church website just now. Paste the link and try again." };
+            return await YouTubeThumbnailAsync(id, cancellationToken) ?? new ReplayMetadata
+            {
+                Error = "YouTube could not be reached from the church website just now. Paste the link and try again."
+            };
         }
+    }
+
+    /// <summary>
+    /// The video's own thumbnail, read straight from YouTube's picture host. YouTube answers oEmbed with 401 from
+    /// some networks, and a message without a poster looks broken, so the picture is still taken when possible.
+    /// The title is left empty: the title on the service is kept rather than replaced with a guess.
+    /// </summary>
+    private async Task<ReplayMetadata?> YouTubeThumbnailAsync(string id, CancellationToken cancellationToken)
+    {
+        foreach (var size in new[] { "maxresdefault", "hqdefault" })
+        {
+            var metadata = await WithPosterAsync(new ReplayMetadata { PosterUrl = $"https://i.ytimg.com/vi/{id}/{size}.jpg" }, cancellationToken);
+            if (metadata.Poster is { Length: > 0 }) return metadata;
+        }
+        return null;
     }
 
     private async Task<ReplayMetadata> FacebookAsync(string url, CancellationToken cancellationToken)

@@ -1,9 +1,9 @@
 # Backups and uptime
 
-Everything the church has published lives on the SmarterASP account: the database holds services,
-gallery albums, testimonies, requests and settings, and the folders hold the uploaded audio, photos and
-posters. A deploy never deletes uploads, but that also means there is exactly one copy of them. This is
-how to keep a second copy and know when the site is down.
+Everything the church has published lives on the Vercel site and its accounts: Neon Postgres holds services,
+gallery albums, testimonies, requests and settings, and the Vercel Blob store holds the uploaded audio,
+photos and posters. A deploy never deletes uploads, but that also means there is exactly one copy of them.
+This is how to keep a second copy and know when the site is down.
 
 ## A full backup
 

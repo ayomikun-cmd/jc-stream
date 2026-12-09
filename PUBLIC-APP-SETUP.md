@@ -1,6 +1,6 @@
 # Public web app and audio setup
 
-Status: deployed on SmarterASP at https://rccgjc-001-site1.htempurl.com/. Video and the separate audio channel have played successfully, but audio interruptions still need a fresh live test. The mobile web-app manifest and offline fallback are installed; real-device installation testing is pending. See HOSTED-MAINTENANCE.md for current deployment, domain, backup and transcription instructions.
+Status: deployed on Vercel at https://jesuscovenant.vercel.app/, with Neon Postgres and a Vercel Blob store for uploaded files. The earlier SmarterASP account (rccgjc-001-site1.htempurl.com) is retired and its FTP scripts are removed. Video and the separate audio channel have played successfully, but audio interruptions still need a fresh live test. The mobile web-app manifest and offline fallback are installed; real-device installation testing is pending. See HOSTED-MAINTENANCE.md for deployment, backup and transcription instructions.
 
 > **Mux is retired as of November 2026.** Live video is now YouTube and/or Facebook: paste each public
 > live link into the service's **Facebook live URL** and **YouTube live URL** fields in Admin. The Watch
@@ -16,18 +16,16 @@ Creating the channel alone does not feed it. The audio channel needs an encoder 
 Put the NEW channel's public HLS playback URL into the service's Live audio URL. Do not paste stream keys into this app. Verify that the resulting HLS manifest contains only audio codecs and that Listen Live plays on phone and desktop. After stopping OBS, verify the recorded asset and audio.m4a availability. Recording links still need manual entry in Admin; automatic archive importing is not implemented.
 
 ## Current hosting
-SmarterASP's Windows trial hosts the application and SQL Server database. The hosted schema has been migrated successfully. Existing laptop services still require transfer. rccgjc.org has been added to the hosting panel but has not been purchased from a registrar.
+Vercel runs the application container, Neon holds the Postgres database and a Vercel Blob store holds the uploaded audio, gallery photos and replay posters. The schema is current. `rccgjc.org` is not registered yet.
 
-Deployment requirements:
-- .NET 10 runtime or self-contained publication matched to the host OS.
-- ASPNETCORE_ENVIRONMENT=Production.
-- ConnectionStrings__MediaDatabase set privately to the hosted SQL database connection, with encryption and certificate validation enabled. LocalDB is for the desktop only.
-- Admin__Username=media-admin and Admin__Password set privately to a strong persistent password. Never include the password in a deployment archive.
-- Set AllowedHosts to the assigned host name and any verified custom domain.
-- Enable HTTPS-only, preserve ASP.NET Data Protection keys across restarts, and configure database backups.
-- For future schema changes, use the private Setup-HostedDatabase.ps1 tool. The SQL Studio portal rejected migration-script statements; do not paste deployment.sql there. Transfer real service entries with Transfer-HostedContent.ps1; do not seed sample content.
-- Publish with dotnet publish -c Release. Deploy the publish output, not the desktop launcher.
-- Verify public Home, Watch, Listen, archive, authenticated admin creation/editing, and blocked anonymous admin access. Verify secure cookies and HTTPS redirects on the actual host.
+How the hosted copy is set up:
+- ASPNETCORE_ENVIRONMENT=Production, set by the Vercel project.
+- `DATABASE_URL` holds the Neon connection string. It is set in the Vercel project's environment variables, never in a file in the repository.
+- `BLOB_READ_WRITE_TOKEN`, `BLOB_STORE_ID` and `BLOB_PUBLIC_BASE_URL` connect the Blob store. Vercel can also supply the platform token; `/health` reports which one is in use, never the value.
+- `Admin__Username` and `Admin__Password` are set privately in the Vercel project. Never put the password in a file in the repository.
+- `OpenAI__ApiKey` is set privately in the Vercel project when message drafts are used.
+- Deploy by pushing to `main`; Vercel builds and releases the container. There is no FTP step and no manual upload.
+- Verify public Home, Watch, Listen, Gallery, the archive and admin editing, and that `/health` answers `200`.
 
 ## Installation on phones
 The manifest offers standalone display and a JC Stream icon. The service worker caches only a generic offline page, never admin responses, service entries or media. Public hosting must use HTTPS. Android installation availability depends on browser requirements; use its Install/Add to home screen menu. On iPhone use Safari Share > Add to Home Screen. Installation and background audio must be tested on real devices; playback with a locked screen is not guaranteed by the website.
