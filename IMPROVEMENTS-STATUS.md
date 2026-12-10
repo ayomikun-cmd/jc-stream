@@ -48,10 +48,10 @@ These parts work only after their setting or value is added. None of them costs 
 - **Private message drafts.** Needs `OpenAI__ApiKey` in the Vercel project. No paid provider request has
   been made, and no representative English/Yoruba sample has been through it yet. Add the key, then test one
   real recording and read the Yoruba wording, names and Bible references before you use the output.
-- **Facebook and Instagram photo import.** `SocialImport__Enabled` is `true` in production, but the Meta
-  page id and access token are missing, so the job collects nothing. Photos it does collect wait for
-  approval, and only an approved photo reaches the gallery. Add the values on `/Admin/SocialImport`, or set
-  the flag to `false` until the church is ready.
+- **Facebook and Instagram photo import.** Switched off: `SocialImport__Enabled` is `false` in production,
+  so the timer reads nothing and `/Admin/SocialImport` says so. Set it to `true` only together with the Meta
+  page id and token; otherwise the page promises a check that cannot run. When it does run, the photos it
+  collects wait for approval, and only an approved photo reaches the gallery.
 
 ## Not connected
 

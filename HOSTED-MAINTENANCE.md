@@ -138,9 +138,10 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CRON_VALUE" 
 `200` means the secret matches and the job ran. `401` means it did not. The replay check only emails when a
 link newly stops playing, so a `200` with no email is normal.
 
-**The photo import needs more.** It stays idle until `SocialImport__Enabled=true` is set in the Vercel
-project, together with the Meta values named on its admin page (`/Admin/SocialImport`): a Facebook page id
-and access token, and optionally an Instagram account id and token. Photos it collects wait there for
+**The photo import is switched off.** `SocialImport__Enabled` is `false` in the Vercel project, so the job
+reads nothing and the admin page says the collection is off. To start it, set the flag to `true` and add the
+Meta values named on `/Admin/SocialImport`: a Facebook page id and access token, and optionally an Instagram
+account id and token. A new value reaches the site only after a new deploy. Photos it collects wait there for
 approval, and only an approved photo reaches the gallery.
 
 ## Backups

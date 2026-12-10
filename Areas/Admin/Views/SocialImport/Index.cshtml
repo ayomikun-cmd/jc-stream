@@ -12,12 +12,19 @@
 <section class="section editor">
     <a asp-area="Admin" asp-controller="Services" asp-action="Index">← Media admin</a>
     <h1>Photos from Facebook &amp; Instagram</h1>
-    <p>The site checks the church's Facebook Page and Instagram account on a timer and downloads new photos here. Nothing appears in the public gallery until you approve it. Rejected photos are remembered, so they are not offered again.</p>
+    @if (setup.Enabled && (setup.FacebookReady || setup.InstagramReady))
+    {
+        <p>The site checks the church's Facebook Page and Instagram account on a timer and downloads new photos here. Nothing appears in the public gallery until you approve it. Rejected photos are remembered, so they are not offered again.</p>
+    }
+    else
+    {
+        <p>Collection is switched off. The site does not read Facebook or Instagram, it downloads no photo, and nothing can reach the gallery from here until the values below are set.</p>
+    }
 
     <div class="admin-groups">
         <div class="admin-group">
             <h2>Collection</h2>
-            <p><strong>@(setup.Enabled ? "Switched on" : "Switched off")</strong> · checks every @setup.PollMinutes minute(s)</p>
+            <p><strong>@(setup.Enabled ? "Switched on" : "Switched off")</strong>@(setup.Enabled ? $" · checks every {setup.PollMinutes} minute(s)" : "")</p>
             <p>Facebook: @(setup.FacebookReady ? $"page {setup.FacebookPageId} connected" : "not connected")<br/>
                Instagram: @(setup.InstagramReady ? $"account {setup.InstagramUserId} connected" : "not connected")</p>
             <form asp-action="CheckNow" method="post"><button class="button" type="submit">Check for new photos now</button></form>
