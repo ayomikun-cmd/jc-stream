@@ -6,8 +6,10 @@ It runs as a container on Vercel, its database is Neon Postgres, and its uploade
 sermon audio and replay posters) are in a Vercel Blob store.
 
 The earlier SmarterASP account (`rccgjc-001-site1.htempurl.com`) is retired. Do not use its control panel,
-its FTP address or the old FTP scripts. The old address is attached to the Vercel project only to send
-visitors to the current address.
+its FTP address or the old FTP scripts.
+
+The old address `jc-stream.vercel.app` is gone: it is no longer attached to the Vercel project and answers
+`404`. Do not add it back. `jesuscovenant.vercel.app` is the only address for the site.
 
 ## Deploying a change
 
@@ -24,13 +26,34 @@ pool to stop.
 Database migrations run at start-up, so a deploy that adds a column also adds it to Neon. A failed migration
 is logged and reported by `/health`; it does not stop the site.
 
+**A zip of updates.** A zip of changed files is applied the same way, with no upload to Vercel:
+
+1. Take a backup first: **Admin → Backup**, or `backup.ps1`.
+2. Unzip over this folder and let it replace the files it holds. Keep the zip's folder structure, so files
+   land where they belong.
+3. Run `git status`. It lists what changed. A file that should not change (a local note, `backups/`) is a
+   sign that the zip was built in the wrong place; undo the change, or do not commit it.
+4. Run `dotnet build -c Release -v q --nologo`. Fix the build before you commit.
+5. Commit and push. Step 2 above is not needed after this: the push deploys it.
+
+A zip cannot remove a file. When the zip says a file was deleted, delete it here too, or git keeps it.
+
+**A preview copy.** Run `vercel deploy` to build a test copy with its own address. `.vercelignore` keeps
+`backups/`, `bin/` and `obj/` out of that upload, because Vercel rejects a file larger than 100 MB and the
+backup zips are bigger. A preview copy sits behind Vercel's sign-in, so open it with `vercel curl`, not a
+plain browser. It reads the same database and media store as the live site, so test only: a change made on
+a preview copy changes the live site too.
+
 ## Updating content without a deploy
 
 Most content changes need no deployment. Use the admin pages, or run a command with the production
-`DATABASE_URL` and the Blob variables set:
+`DATABASE_URL` and the Blob variables set. The app reads those from the shell environment, not from
+`.env.local`; `upload-media.ps1` sets them for you, including a short-lived media store token.
 
-- `--upload-media <folder> gallery/` (or `messages/`, `recordings/`) puts files that are already on this
-  machine into the store.
+Gallery commands:
+
+- `--upload-media <folder> gallery/` puts files that are already on this machine into the store. Use
+  `recordings/` for sermon audio and `messages/` for replay posters.
 - `--adopt-gallery <manifest>` puts store photos into gallery albums. The manifest owns each album's date,
   description, visibility and address, so a different value in the manifest replaces the one on the album.
   Photos are never removed. A corrected address needs a redirect for the old one: add a line to the retired
@@ -43,6 +66,15 @@ Most content changes need no deployment. Use the admin pages, or run a command w
 - `--list-gallery-store` lists every file in the gallery folder of the store.
 - `--sweep-gallery-store` lists the files no album lists; add `--apply` to delete them.
 
+Content commands:
+
+- `--add-service <title> <UTC date and time> <video link>` adds a service with its replay. The link must be
+  YouTube or Facebook.
+- `--set-theme <theme> <scripture reference>` sets the theme of the month.
+- `--refresh-posters` saves a poster frame for each recent service that has a replay link but no picture.
+- `--export-content <file>` writes every table to one JSON file and never overwrites one. `--import-content
+  <file>` reads it back, but only into a database that holds no services, speakers or series.
+
 ## A gallery photo with no file
 
 Five Family Weekend photos exist nowhere: the 6 December backup stopped in the middle, and the retired host
@@ -50,12 +82,11 @@ no longer answers. Their names are `fdc28cadeb5645d6a5595b48fe21217f.jpg`,
 `e6d900f3a61a43b29e7e80d3ad63cbf1.jpg`, `e819227df18a4a59829442ec5fdcd419.jpg`,
 `e97880e9fb1d41a7afd9abdd4f448301.jpg` and `f77bc7caf3b74180a3fb8ed20eb080dc.jpg`. Nothing can bring them
 back; ask the media team for the same pictures from a phone and upload them to the Family Weekend album.
-- `--add-service`, `--set-theme`, `--export-content`, `--import-content`.
 
 ## Scheduled jobs and CRON_SECRET
 
-Two jobs run on a timer, not inside the site: the Facebook and Instagram photo import (03:30) and the replay
-link check (04:00). The times are in `vercel.json`, and Vercel calls these endpoints:
+Two jobs run on a timer, not inside the site: the Facebook and Instagram photo import (03:30 UTC) and the
+replay link check (04:00 UTC). The times are in `vercel.json`, and Vercel calls these endpoints:
 
 - `/api/cron/social-import`
 - `/api/cron/replay-check`
@@ -101,15 +132,20 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CRON_VALUE" 
 ```
 
 `200` means the secret matches and the job ran. `401` means it did not. The replay check only emails when a
-link newly stops playing, so a `200` with no email is normal. The social import also needs
-`SocialImport__Enabled=true` and the Meta page id and token; see its admin page for the exact names.
+link newly stops playing, so a `200` with no email is normal.
+
+**The photo import needs more.** It stays idle until `SocialImport__Enabled=true` is set in the Vercel
+project, together with the Meta values named on its admin page (`/Admin/SocialImport`): a Facebook page id
+and access token, and optionally an Instagram account id and token. Photos it collects wait there for
+approval, and only an approved photo reaches the gallery.
 
 ## Backups
 
-Take one before a big change and once a month.
+The scheduled task takes a full backup every Sunday at 06:00. Take another one before a big change.
 
-- **Everything at once:** `/Admin/Backups` downloads a zip with `content.json` and every stored audio file,
-  gallery photo and poster. `backup.ps1` does the same from this machine to `backups/`.
+- **Everything at once:** open **Admin → Backup** (`/Admin/Backup`) and press **Download full backup
+  (.zip)**. It holds `content.json` and every stored audio file, gallery photo and poster. `backup.ps1`
+  does the same from this machine into `backups/`, and keeps the newest 8 zips.
 - **Keep it private.** The zip holds drafts, transcripts and people's prayer and care requests. Never put
   it in the repository and never share a link to it.
 - Neon keeps its own point-in-time history for the database. Use it to go back to an earlier hour, and use
@@ -121,10 +157,11 @@ Restoring is described in BACKUP-AND-RESTORE.md.
 
 Set `OpenAI__ApiKey` in the Vercel project's environment variables. Never send the key in chat.
 
-In Admin, edit a service and save it first. Under **Create a short message**, upload a representative
-English or Yoruba audio clip smaller than 25 MB, accept the processing notice and generate a private draft.
-Review Yoruba wording, names and Scripture references before copying approved text into the public
-description. Generation incurs provider charges. Automatic whole-service processing is not configured.
+In Admin, edit a service and save it first. Under **Create a short message**, upload an English or Yoruba
+recording under 25 MB, or use the transcript saved on that service, accept the processing notice and press
+**Generate private message draft**. Review Yoruba wording, names and Bible references before copying
+approved text into the public description. Generation costs provider charges. Automatic whole-service
+processing is not configured.
 
 ## Phone, gallery and live playback checks
 
@@ -137,8 +174,11 @@ use.
 ## Files in this folder
 
 - `backup.ps1` — downloads the full backup zip to `backups/`.
-- `scripts/backup-scheduled.ps1` — the same backup, reading the sign-in itself, for Task Scheduler.
-- `scripts/schedule-tasks.ps1` — creates the weekly backup and 15-minute health check tasks.
+- `scripts/backup-scheduled.ps1` — the same backup, reading the admin sign-in from `admin-credentials.txt`,
+  for Task Scheduler.
+- `scripts/schedule-tasks.ps1` — creates the two Windows tasks: the health check every 15 minutes and the
+  Sunday 06:00 backup.
+- `scripts/uptime-check.ps1` — checks `/health` and writes one line to `scripts/uptime.log`.
 - `upload-media.ps1` — sends local media files to the Blob store.
-- `scripts/uptime-check.ps1` — checks `/health` and writes one line to a log.
+- `.vercelignore` — keeps local backups and build output out of a `vercel deploy` upload.
 - `Start-JCStream.ps1`, `start-local.ps1` — run the site on this machine.

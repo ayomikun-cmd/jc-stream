@@ -418,21 +418,6 @@ using (var scope = app.Services.CreateScope())
   app.Logger.LogCritical("Database {Database} could not be reached at start-up, so migrations were skipped.", db.Database.GetDbConnection().Database);
  }
 }
-// The site answered at jc-stream.vercel.app before it was renamed. That address stays attached to the project so
-// links, bookmarks and printed QR codes keep working: every request to it is sent to the same page on the current
-// host, permanently, and the old name is never indexed as a second copy of the site.
-var canonicalHost = builder.Configuration["CanonicalHost"] ?? "jesuscovenant.vercel.app";
-string[] legacyHosts = ["jc-stream.vercel.app"];
-app.Use(async (context, next) =>
-{
- if (legacyHosts.Contains(context.Request.Host.Host, StringComparer.OrdinalIgnoreCase))
- {
-  context.Response.StatusCode = StatusCodes.Status308PermanentRedirect;
-  context.Response.Headers.Location = $"https://{canonicalHost}{context.Request.PathBase}{context.Request.Path}{context.Request.QueryString}";
-  return;
- }
- await next();
-});
 // An album keeps the address it was given when it was created, so a corrected slug needs its old address to
 // keep working: links, bookmarks and search results point at the old one. Add a line per retired album slug.
 var retiredGallerySlugs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

@@ -1,0 +1,10 @@
+# Folders that must not be uploaded to Vercel. They hold local builds and backup zips,
+# and Vercel rejects an upload that contains a file larger than 100 MB.
+backups/
+bin/
+obj/
+node_modules/
+TestResults/
+
+# Scratch screenshots taken while checking pages.
+/*.png
