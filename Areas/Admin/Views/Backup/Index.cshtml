@@ -27,9 +27,9 @@
  <p class="subtle">The zip holds <code>content.json</code> (every table) plus the uploaded folders, and is private: it contains drafts, transcripts and care requests. A full archive can be a few hundred megabytes, so download it on Wi-Fi and keep the file out of public sharing.</p>
  <h2>After a disaster</h2>
  <ol>
-  <li>Restore the database from the hosting control panel’s SQL backup, or re-import <code>content.json</code> with <code>dotnet CovenantMedia.dll --import-content &lt;file&gt;</code> into an empty database (services, speakers, series, gallery albums and pastoral notes).</li>
-  <li>Copy the zip’s <code>App_Data/recordings</code>, <code>App_Data/Gallery</code> and <code>wwwroot/images/messages</code> folders back to the same places in the site.</li>
+  <li>Restore the database from Neon: <em>Postgres database → Backup &amp; Restore → Restore from history</em>, and pick the time before the loss. If that time is older than the history window, re-import <code>content.json</code> with <code>dotnet CovenantMedia.dll --import-content &lt;file&gt;</code> into an empty database (services, speakers, series, gallery albums and pastoral notes).</li>
+  <li>Send the zip’s <code>App_Data/recordings</code>, <code>App_Data/Gallery</code> and <code>wwwroot/images/messages</code> folders to the media store with <code>upload-media.ps1</code>; the site has no disk of its own to copy them to.</li>
   <li>Open the gallery admin and use <em>Recover photos from the gallery folder</em> if gallery entries are missing, then re-attach any sermon audio the panel lists as missing.</li>
  </ol>
- <p class="subtle">Restoring the database from the hosting panel is the fastest route for everything; the JSON import covers the sermon archive when no database backup exists.</p>
+ <p class="subtle">Restoring the database from Neon history is the fastest route for everything; the JSON import covers the content when the moment you need is older than the history window. The full steps are in <code>BACKUP-AND-RESTORE.md</code> in the project folder.</p>
 </section>

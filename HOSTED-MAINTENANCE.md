@@ -13,8 +13,8 @@ The old address `jc-stream.vercel.app` is gone: it is no longer attached to the 
 
 ## Deploying a change
 
-Push to `main` on GitHub. Vercel builds the container and deploys it. There is no zip to upload and no app
-pool to stop.
+Push to `main` on GitHub. Vercel builds the container and deploys it. There is no package to upload and no
+app pool to stop.
 
 1. Commit and push.
 2. Wait for the deployment in the Vercel dashboard, or run `vercel ls --environment production`.
