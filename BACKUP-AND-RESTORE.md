@@ -128,9 +128,22 @@ writable, and `503` otherwise. The JSON names the part that failed. Two layers a
   ```
 
   Task Scheduler can notify you on a non-zero exit.
-- **Outside the building:** a free external monitor (for example an uptime service that pings
-  `https://<site>/health` every five minutes) catches the case where this PC is off or Vercel is down. Point it
-  at `/health`, not the homepage, so a database failure is reported too.
+- **Outside the building:** a free external monitor catches the case where this PC is off or Vercel is down.
+  UptimeRobot is a good fit: the free plan needs no card, checks every 5 minutes, and includes keyword checks.
+  Sign up at https://dashboard.uptimerobot.com/sign-up and add one monitor:
+
+  | Field | Value |
+  | --- | --- |
+  | Monitor type | Keyword |
+  | URL | `https://jesuscovenant.vercel.app/health` |
+  | Keyword | `"database":"ok"` — and tick the box that says the keyword must exist |
+  | Interval | 5 minutes |
+  | Alert contact | the media team's email address |
+
+  Point it at `/health`, not the homepage. The homepage can answer while the database is down; `/health`
+  answers `503` and names the failed part. A keyword monitor also catches a `200` that hides a broken schema or
+  a store that cannot be written. Add a second monitor on the homepage only if you also want to know that the
+  pages themselves load.
 
 ## What is watched already
 

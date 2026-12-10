@@ -75,13 +75,17 @@ Content commands:
 - `--export-content <file>` writes every table to one JSON file and never overwrites one. `--import-content
   <file>` reads it back, but only into a database that holds no services, speakers or series.
 
-## A gallery photo with no file
+## The five Family Weekend photos
 
-Five Family Weekend photos exist nowhere: the 6 December backup stopped in the middle, and the retired host
-no longer answers. Their names are `fdc28cadeb5645d6a5595b48fe21217f.jpg`,
+Five Family Weekend photos have no file anywhere: the 6 December backup stopped in the middle, and the
+retired host no longer answers. Their names are `fdc28cadeb5645d6a5595b48fe21217f.jpg`,
 `e6d900f3a61a43b29e7e80d3ad63cbf1.jpg`, `e819227df18a4a59829442ec5fdcd419.jpg`,
-`e97880e9fb1d41a7afd9abdd4f448301.jpg` and `f77bc7caf3b74180a3fb8ed20eb080dc.jpg`. Nothing can bring them
-back; ask the media team for the same pictures from a phone and upload them to the Family Weekend album.
+`e97880e9fb1d41a7afd9abdd4f448301.jpg` and `f77bc7caf3b74180a3fb8ed20eb080dc.jpg`.
+
+Their rows were removed on 10 December 2026, so the album holds 44 photos and shows no gap. Nothing can
+bring the five files back. Ask the media team for the same pictures from a phone, then open
+**Admin → Gallery → Family Weekend**, choose **Add photos**, and pick them. The album title, date and address
+stay the same.
 
 ## Scheduled jobs and CRON_SECRET
 
