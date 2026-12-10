@@ -52,6 +52,58 @@ no longer answers. Their names are `fdc28cadeb5645d6a5595b48fe21217f.jpg`,
 back; ask the media team for the same pictures from a phone and upload them to the Family Weekend album.
 - `--add-service`, `--set-theme`, `--export-content`, `--import-content`.
 
+## Scheduled jobs and CRON_SECRET
+
+Two jobs run on a timer, not inside the site: the Facebook and Instagram photo import (03:30) and the replay
+link check (04:00). The times are in `vercel.json`, and Vercel calls these endpoints:
+
+- `/api/cron/social-import`
+- `/api/cron/replay-check`
+
+Vercel protects them with `CRON_SECRET`. It sends the value as `Authorization: Bearer <value>`. The app
+compares it with the `CRON_SECRET` variable and answers `401` when the two differ. With no `CRON_SECRET` set,
+the app refuses every call, so a stranger who opens the address gets nothing. It is not an admin password and
+it opens no page: keep it random, and never put it in the repository, a document or chat.
+
+**Which environments need it.** All three: **Production**, **Preview** and **Development**. Vercel sends the
+variable to a cron request only when the deployment has it, so a test deployment without it answers `401`.
+Each environment must hold the **same** value, because one Vercel project shares one cron secret.
+
+**How to replace it.** Use a fresh random value of 64 characters, for example from a password manager. Set
+it in every environment, then deploy again. A running deployment keeps the old value until it is replaced.
+
+```bash
+# Save the new value in a shell variable first, and do not echo it.
+read -rs CRON_VALUE
+printf '%s' "$CRON_VALUE" | vercel env add CRON_SECRET --environment production --type secret
+printf '%s' "$CRON_VALUE" | vercel env add CRON_SECRET --environment preview --git-branch "" --type config
+printf '%s' "$CRON_VALUE" | vercel env add CRON_SECRET --environment development --type config
+unset CRON_VALUE
+```
+
+`vercel env add` fails when the name already exists. Remove the old one first with
+`vercel env rm CRON_SECRET --environment <name> --yes`, or edit it in the Vercel dashboard under
+**Settings → Environment Variables**. The value cannot be read back, so write it down somewhere safe, such
+as the password manager, before you close the terminal. Then redeploy production:
+
+```bash
+vercel ls --environment production        # copy the newest production address
+vercel redeploy <that address>
+```
+
+**When a job answers 401.** The secret in the deployment and the secret in the request differ, or the
+variable is missing. Check that all three environments hold the same value, then redeploy. Test with the
+value from the password manager:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CRON_VALUE" \
+  https://jesuscovenant.vercel.app/api/cron/replay-check
+```
+
+`200` means the secret matches and the job ran. `401` means it did not. The replay check only emails when a
+link newly stops playing, so a `200` with no email is normal. The social import also needs
+`SocialImport__Enabled=true` and the Meta page id and token; see its admin page for the exact names.
+
 ## Backups
 
 Take one before a big change and once a month.
