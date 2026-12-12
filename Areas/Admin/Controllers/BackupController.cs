@@ -59,6 +59,7 @@ public sealed class BackupController(MediaDbContext db, IMediaStorage storage) :
                 await AddStoredAsync(zip, storage, MediaKeys.Recordings, "App_Data/recordings", token);
                 await AddStoredAsync(zip, storage, MediaKeys.Gallery, "App_Data/Gallery", token);
                 await AddStoredAsync(zip, storage, MediaKeys.Posters, "wwwroot/images/messages", token);
+                await AddStoredAsync(zip, storage, MediaKeys.Events, "wwwroot/images/events", token);
 
                 var manifest = zip.CreateEntry("manifest.json", CompressionLevel.Optimal);
                 await using var stream = manifest.Open();

@@ -42,6 +42,7 @@ public static class MediaKeys
     public const string Gallery = "gallery/";
     public const string Recordings = "recordings/";
     public const string Posters = "messages/";
+    public const string Events = "events/";
     public const string Inbox = "inbox/";
 
     /// <summary>
@@ -66,6 +67,7 @@ public static class MediaKeys
         key.StartsWith(Gallery, StringComparison.Ordinal) ? Gallery
         : key.StartsWith(Recordings, StringComparison.Ordinal) ? Recordings
         : key.StartsWith(Posters, StringComparison.Ordinal) ? Posters
+        : key.StartsWith(Events, StringComparison.Ordinal) ? Events
         : key.StartsWith(Inbox, StringComparison.Ordinal) ? Inbox
         : throw new ArgumentException("Unknown media folder.", nameof(key));
 

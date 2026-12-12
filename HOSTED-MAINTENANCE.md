@@ -3,7 +3,8 @@
 The site is live at https://jesuscovenant.vercel.app/.
 
 It runs as a container on Vercel, its database is Neon Postgres, and its uploaded files (gallery photos,
-sermon audio and replay posters) are in a Vercel Blob store.
+sermon audio, replay posters and event flyers) are in a Vercel Blob store. An event flyer is served from
+`/images/events/…`, and a blank caption is allowed: the site then uses “Event flyer for” and the event title.
 
 The earlier SmarterASP account (`rccgjc-001-site1.htempurl.com`) is retired. Do not use its control panel,
 its FTP address or the old FTP scripts.
@@ -89,8 +90,8 @@ stay the same.
 
 ## Scheduled jobs and CRON_SECRET
 
-Two jobs run on a timer, not inside the site: the Facebook and Instagram photo import (03:30 UTC) and the
-replay link check (04:00 UTC). The times are in `vercel.json`, and Vercel calls these endpoints:
+Two jobs run on a timer, not inside the site: the photo import job (03:30 UTC) and the replay link check
+(04:00 UTC). The times are in `vercel.json`, and Vercel calls these endpoints:
 
 - `/api/cron/social-import`
 - `/api/cron/replay-check`
@@ -139,7 +140,9 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CRON_VALUE" 
 link newly stops playing, so a `200` with no email is normal.
 
 **The photo import is switched off.** `SocialImport__Enabled` is `false` in the Vercel project, so the job
-reads nothing and the admin page says the collection is off. To start it, set the flag to `true` and add the
+reads nothing, downloads no photo, and the admin page says the collection is off. Nothing on the public
+site claims that photos come from Facebook or Instagram by themselves: the gallery and the community cards
+are links a person opens, and the gallery links to the church Facebook page. To start it, set the flag to `true` and add the
 Meta values named on `/Admin/SocialImport`: a Facebook page id and access token, and optionally an Instagram
 account id and token. A new value reaches the site only after a new deploy. Photos it collects wait there for
 approval, and only an approved photo reaches the gallery.

@@ -46,6 +46,8 @@ builder.Services.AddHttpClient<CovenantMedia.Services.MessageAssistant>(client =
 builder.Services.AddHttpClient<CovenantMedia.Services.ReplayMetadataFetcher>(client => { client.Timeout = TimeSpan.FromSeconds(25); client.DefaultRequestHeaders.UserAgent.ParseAdd(CovenantMedia.Services.ReplayMetadataFetcher.UserAgent); });
 builder.Services.AddHttpClient<CovenantMedia.Services.RecordingLinkChecker>(client => { client.Timeout = TimeSpan.FromSeconds(15); client.DefaultRequestHeaders.UserAgent.ParseAdd(CovenantMedia.Services.ReplayMetadataFetcher.UserAgent); });
 builder.Services.AddSingleton<CovenantMedia.Services.RecordingPosterStore>();
+// Event flyers, stored in the media store like every other uploaded picture; see Services/EventImageStore.cs.
+builder.Services.AddSingleton<CovenantMedia.Services.EventImageStore>();
 // Uploaded photos are re-encoded to WebP so a phone on mobile data downloads a card, not a camera original.
 builder.Services.AddSingleton<CovenantMedia.Services.ImageOptimizer>();
 // Collects new Facebook Page and Instagram photos for review; nothing reaches the gallery without approval.
@@ -538,6 +540,12 @@ app.MapGet("/recordings/{file}", async (string file, HttpContext http, CovenantM
 app.MapGet("/images/messages/{file}", async (string file, CovenantMedia.Services.RecordingPosterStore posters) =>
 {
  var stream = await posters.OpenAsync(file);
+ return stream is null ? Results.NotFound() : Results.Stream(stream, CovenantMedia.Services.MediaKeys.ContentType(file));
+});
+// Event flyers live only in the media store too, so a deploy cannot hide them and a new flyer replaces the old one.
+app.MapGet("/images/events/{file}", async (string file, CovenantMedia.Services.EventImageStore events) =>
+{
+ var stream = await events.OpenAsync(file);
  return stream is null ? Results.NotFound() : Results.Stream(stream, CovenantMedia.Services.MediaKeys.ContentType(file));
 });
 // A page view or a player start. Small, anonymous and same-origin only: nothing personal is stored.

@@ -37,6 +37,7 @@ The zip contains:
 | `App_Data/recordings/` | Uploaded sermon MP3s, from the store. |
 | `App_Data/Gallery/` | Gallery photos, from the store (WebP ones after optimisation). |
 | `wwwroot/images/messages/` | Replay posters, from the store. |
+| `wwwroot/images/events/` | Event flyers, from the store. |
 | `manifest.json` | When it was made, which store it read, and how many rows it holds. |
 
 No poster is committed under `wwwroot/images/messages`. The site always reads a poster from the store, so a

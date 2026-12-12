@@ -10,7 +10,7 @@
  <label asp-for="Location">Location</label><input asp-for="Location" maxlength="180"/><span asp-validation-for="Location" class="field-error"></span>
  <label asp-for="MoreInfoUrl">More information link (optional)</label><input asp-for="MoreInfoUrl" type="url" placeholder="https://…"/><span asp-validation-for="MoreInfoUrl" class="field-error"></span>
  <label for="image">Event flyer or image (JPG, PNG or WebP; under 5 MB)</label><input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp"/><span class="field-error">@Html.ValidationMessage("image")</span>
- <label asp-for="ImageAltText">Image description for screen readers</label><input asp-for="ImageAltText" maxlength="240" placeholder="Example: Flyer for the October Hour of Mercy"/><span asp-validation-for="ImageAltText" class="field-error"></span>
+ <label asp-for="ImageAltText">Image caption for screen readers (optional)</label><input asp-for="ImageAltText" maxlength="240" placeholder="Example: Flyer for the October Hour of Mercy"/><p class="subtle">Leave this blank if you wish. The site then describes the picture as “Event flyer for” and the event title. A caption is never needed to save an event.</p><span asp-validation-for="ImageAltText" class="field-error"></span>
  @if (!string.IsNullOrWhiteSpace(Model.ImagePath)) { <div class="event-image-preview"><p>Current event image</p><img src="@Model.ImagePath" alt="@(Model.ImageAltText ?? $"Event flyer for {Model.Title}")" width="320" height="480" loading="lazy"/></div> }
  <label><input asp-for="IsPublished"/> Publish this event on the website</label><button class="button" type="submit">Save event</button>
 </form></section>

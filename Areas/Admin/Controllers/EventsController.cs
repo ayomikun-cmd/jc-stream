@@ -1,5 +1,6 @@
 using CovenantMedia.Data;
 using CovenantMedia.Models;
+using CovenantMedia.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CovenantMedia.Areas.Admin.Controllers;
 
 [Area("Admin"), Authorize]
-public sealed class EventsController(MediaDbContext db, IWebHostEnvironment environment) : Controller
+public sealed class EventsController(MediaDbContext db, EventImageStore eventImages) : Controller
 {
     private const long MaxImageBytes = 5 * 1024 * 1024;
 
@@ -61,11 +62,18 @@ public sealed class EventsController(MediaDbContext db, IWebHostEnvironment envi
             }
             if (image is { Length: > 0 })
             {
-                input.ImagePath = await SaveImageAsync(image);
+                var stored = await SaveImageAsync(image, input.Title);
+                if (stored is null)
+                {
+                    ModelState.AddModelError("image", "Choose a valid JPG, PNG or WebP image.");
+                    return View("Edit", input);
+                }
+                input.ImagePath = stored;
+                // The caption is optional: when the media team leaves it blank, the title stands in for it.
                 input.ImageAltText ??= $"Event flyer for {input.Title}";
             }
             await db.SaveChangesAsync();
-            if (image is { Length: > 0 } && !string.IsNullOrWhiteSpace(previousImagePath)) DeleteStoredImage(previousImagePath);
+            if (image is { Length: > 0 } && !string.IsNullOrWhiteSpace(previousImagePath)) await eventImages.DeleteAsync(previousImagePath);
             TempData["Notice"] = "Event saved.";
             return RedirectToAction(nameof(Index));
         }
@@ -79,7 +87,7 @@ public sealed class EventsController(MediaDbContext db, IWebHostEnvironment envi
         if (item is null) return NotFound();
         db.EventAnnouncements.Remove(item);
         await db.SaveChangesAsync();
-        if (!string.IsNullOrWhiteSpace(item.ImagePath)) DeleteStoredImage(item.ImagePath);
+        await eventImages.DeleteAsync(item.ImagePath);
         TempData["Notice"] = "Event deleted.";
         return RedirectToAction(nameof(Index));
     }
@@ -99,22 +107,11 @@ public sealed class EventsController(MediaDbContext db, IWebHostEnvironment envi
         };
     }
 
-    private async Task<string> SaveImageAsync(IFormFile image)
+    private async Task<string?> SaveImageAsync(IFormFile image, string title)
     {
-        var extension = Path.GetExtension(image.FileName).ToLowerInvariant();
-        var fileName = $"{Guid.NewGuid():N}{extension}";
-        var directory = Path.Combine(environment.WebRootPath, "uploads", "events");
-        Directory.CreateDirectory(directory);
-        await using var output = System.IO.File.Create(Path.Combine(directory, fileName));
-        await image.CopyToAsync(output);
-        return $"/uploads/events/{fileName}";
-    }
-
-    private void DeleteStoredImage(string imagePath)
-    {
-        if (!imagePath.StartsWith("/uploads/events/", StringComparison.Ordinal)) return;
-        var fileName = Path.GetFileName(imagePath);
-        var path = Path.Combine(environment.WebRootPath, "uploads", "events", fileName);
-        if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+        using var buffer = new MemoryStream();
+        await using var source = image.OpenReadStream();
+        await source.CopyToAsync(buffer);
+        return await eventImages.SaveAsync(buffer.ToArray(), image.FileName, title, HttpContext.RequestAborted);
     }
 }
