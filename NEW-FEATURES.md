@@ -1,7 +1,9 @@
 # October 7 update
 
 ## Gallery
-Visit /Admin/Gallery to create a service/event album and upload 1–10 JPEG/PNG photos (8 MB per photo). New albums are private. Use Publish album to make them visible at /Gallery. Choose an existing album when adding more photos. Its original title/date are retained. Uploaded photos and album metadata live in App_Data/Gallery; include this folder in backups and preserve it during deployment. Gallery:StoragePath can point to persistent hosting storage. This implementation requires one application instance sharing the same disk.
+Visit /Admin/Gallery to create a service/event album and upload 1–10 JPEG/PNG photos (8 MB per photo). New albums are private. Use Publish album to make them visible at /Gallery. Choose an existing album when adding more photos. Its original title/date are retained.
+
+Album and photo details (title, date, captions, order) are rows in the database. The photo files live in the media store, in its gallery folder: Vercel Blob on the hosted site, and App_Data/Gallery only when the site runs on one machine. The site serves each photo at /Gallery/Photo/{id} from the store, not from wwwroot. A new photo shows at once, and the site keeps working when the container restarts. No server folder holds the photos now, so the site no longer needs one application instance sharing the same disk. Admin → Backup puts the stored gallery files in the zip. An old App_Data/Gallery/albums.json is read only once, to copy albums into the database when it has no albums yet. Gallery:StoragePath no longer sets where photos are kept.
 
 The starting collection uses church photos already provided/saved in the project. Facebook could not be fetched during this update; no additional Facebook photographs were downloaded.
 
