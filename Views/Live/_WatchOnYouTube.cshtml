@@ -1,0 +1,21 @@
+@model CovenantMedia.Models.Service
+@using CovenantMedia.Infrastructure
+@{
+    // YouTube can refuse to play a video inside another site when the channel has embedding turned off.
+    // That channel cannot turn it on yet, so show the church picture and one large button instead of
+    // YouTube's "Video unavailable" box. When the channel gains embedding, put the player back: replace
+    // the poster below with the iframe that Live.cshtml used to hold (see YouTubeVideoEmbed).
+    var watchUrl = YouTubeVideoEmbed.TryGetEmbedUrl(Model.YouTubeLiveUrl) is not null ? Model.YouTubeLiveUrl : null;
+}
+@if (watchUrl is not null)
+{
+    <div class="live-poster">
+        <img src="~/images/worship.jpg" alt="" />
+        <div class="live-poster-content">
+            <span class="live-poster-label">● LIVE ON YOUTUBE</span>
+            <h3>@Model.Title</h3>
+            <p>Press the button to watch the service. The video opens on YouTube in a new tab.</p>
+            <a class="button light live-poster-button" href="@watchUrl" target="_blank" rel="noopener"><church-icon name="play" /> Watch on YouTube <church-icon name="arrow-up-right" /></a>
+        </div>
+    </div>
+}

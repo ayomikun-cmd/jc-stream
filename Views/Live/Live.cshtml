@@ -46,12 +46,12 @@
         @if (youtubeEmbedUrl is not null && facebookEmbedUrl is not null)
         {
             <div class="live-source-switch" role="tablist" aria-label="Choose a broadcast source"><button type="button" role="tab" aria-selected="true" data-live-source="youtube">YouTube</button><button type="button" role="tab" aria-selected="false" data-live-source="facebook">Facebook</button></div>
-            <div data-live-source-panel="youtube"><div class="youtube-live-player"><iframe src="@youtubeEmbedUrl" title="@Model.Title — live on YouTube" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><p class="subtle">If the player does not start, <a href="@youtubeLiveUrl" target="_blank" rel="noopener">watch the service on YouTube</a>.</p></div>
+            <div data-live-source-panel="youtube"><partial name="_WatchOnYouTube" model="Model!" /></div>
             <div data-live-source-panel="facebook" hidden><div class="facebook-live-player"><iframe data-src="@facebookEmbedUrl" title="@Model.Title — live on Facebook" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><p class="subtle">If the player does not load, <a href="@facebookLiveUrl" target="_blank" rel="noopener">watch the live video on Facebook</a>.</p></div>
         }
         else if (youtubeEmbedUrl is not null)
         {
-            <div class="youtube-live-player"><iframe src="@youtubeEmbedUrl" title="@Model.Title — live on YouTube" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><p class="subtle">If the player does not start, <a href="@youtubeLiveUrl" target="_blank" rel="noopener">watch the service on YouTube</a>.</p>
+            <partial name="_WatchOnYouTube" model="Model" />
         }
         else if (facebookEmbedUrl is not null)
         {
