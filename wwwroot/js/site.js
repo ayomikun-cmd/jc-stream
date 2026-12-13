@@ -399,7 +399,7 @@ const enhancePage = () => {
    if (platform === 'facebook' && video) {
     html = `<iframe src="https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(video)}&show_text=false&width=1280" title="Service on Facebook" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
    } else if (platform === 'youtube' && id) {
-    html = `<iframe src="https://www.youtube-nocookie.com/embed/${id}" title="Service on YouTube" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+    html = `<iframe src="https://www.youtube-nocookie.com/embed/${id}" title="Service on YouTube" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><p class="subtle">If the player does not start, <a href="${video}" target="_blank" rel="noopener">watch the service on YouTube</a>.</p>`;
    } else {
     const fallback = platform === 'youtube' ? youtubeChannel : facebookPage;
     const label = platform === 'youtube' ? 'YouTube' : 'Facebook';
