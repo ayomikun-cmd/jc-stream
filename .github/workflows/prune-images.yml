@@ -1,0 +1,43 @@
+name: Prune old Vercel container images
+
+# The free Vercel plan keeps at most 50 container images per repository. Every deploy of this site
+# pushes one image of about 133 MB. When the repository is full, the next build fails with
+# "repository has reached the maximum allowed number of images" and the site stops updating.
+# Vercel does not delete these images by itself, so this workflow keeps the newest ones and
+# deletes the rest. It runs on GitHub's servers, so it does not need any computer to be on.
+#
+# Needs one repository secret: VERCEL_TOKEN (Account Settings -> Tokens -> Create).
+
+on:
+  schedule:
+    - cron: "0 12 * * 0" # every Sunday at 12:00 UTC
+  workflow_dispatch: # also run by hand from the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prune-images
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Delete the old images
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_p5o0q8lZLpdJEAjcQMvWyldW
+          VERCEL_PROJECT_ID: prj_g6n3suchzBB69YpIyY2pAhV4WRum
+          KEEP: "10"
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "Add the VERCEL_TOKEN secret to this repository first."
+            exit 1
+          fi
+          bash scripts/prune-images.sh
