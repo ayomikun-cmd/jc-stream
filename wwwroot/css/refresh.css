@@ -867,7 +867,42 @@ input[type=checkbox]:focus-visible { outline: 3px solid var(--ring); outline-off
 :root:not([data-theme=dark]) .next-service-countdown strong { color: var(--muted); }
 :root:not([data-theme=dark]) .next-service-countdown time { color: var(--ink); }
 
-.youtube-live-player, .facebook-live-player, .responsive-embed { border-radius: 18px; }
+.youtube-live-player, .facebook-live-player, .responsive-embed, .live-poster { border-radius: 18px; }
+
+/* Poster that stands in for the YouTube player: a pale media panel in light mode. */
+:root:not([data-theme=dark]) .live-poster {
+  background: linear-gradient(160deg, #f8fbff, #e7eefa);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-soft);
+}
+
+:root:not([data-theme=dark]) .live-poster > img { opacity: .16; }
+
+:root:not([data-theme=dark]) .live-poster:before {
+  background: linear-gradient(160deg, #f8fbffe6, #e7eefa99);
+}
+
+:root:not([data-theme=dark]) .live-poster-label {
+  color: var(--error);
+  background: #0d1c3314;
+  border-color: #0d1c332e;
+}
+
+:root:not([data-theme=dark]) .live-poster-content p { color: #31405c; }
+
+:root:not([data-theme=dark]) .live-poster-button {
+  background: var(--btn-bg);
+  border-color: var(--btn-bg);
+  color: #fff;
+  box-shadow: 0 14px 26px -20px rgba(27, 88, 220, .8);
+}
+
+:root:not([data-theme=dark]) .live-poster-button:hover {
+  background: var(--btn-bg-hover);
+  border-color: var(--btn-bg-hover);
+  color: #fff;
+}
 .player-footer { padding: 14px 0 0; margin-top: 18px; border-top: 1px solid var(--line); font-size: 11px; }
 
 /* Dual "watch here / watch on Facebook or YouTube" choice. */
