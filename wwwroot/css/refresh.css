@@ -877,10 +877,10 @@ input[type=checkbox]:focus-visible { outline: 3px solid var(--ring); outline-off
   box-shadow: var(--shadow-soft);
 }
 
-:root:not([data-theme=dark]) .live-poster > img { opacity: .16; }
+:root:not([data-theme=dark]) .live-poster > img { opacity: .42; }
 
 :root:not([data-theme=dark]) .live-poster:before {
-  background: linear-gradient(160deg, #f8fbffe6, #e7eefa99);
+  background: linear-gradient(160deg, #f8fbffd9, #e7eefa7a);
 }
 
 :root:not([data-theme=dark]) .live-poster-label {
